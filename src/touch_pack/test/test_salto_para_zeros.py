@@ -126,6 +126,7 @@ def _gui(robo=None, **campos):
     g._latest_joint_rad = list(HOME)
     g._mirror_last_target, g._last_robot_cmd_t = None, 0.0
     g._drag_enabled, g._exec_movement_id = False, None
+    g._exec_stop = threading.Event()
     g._mirror_follow_until = 0.0
     g._starting_palpation = g._prehoming = g._estop_latched = False
     g._start_published_t = 0.0
@@ -396,7 +397,6 @@ def test_start_so_simulacao_nao_depende_da_conexao():
 # ── 4. Stop e E-STOP ──────────────────────────────────────────────────
 
 def _para_movimento_salvo(g):
-    g._exec_stop = threading.Event()
     g._stop_execution()
 
 

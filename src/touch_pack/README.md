@@ -586,9 +586,13 @@ In MIRROR, the commands published on `/cr10_group_controller/joint_trajectory` r
 - **Palpation running**: `ServoJ` at 33 Hz with the position from `/joint_states` (minimal latency for force control).
   Every target is first compared with the arm's **measured** pose: more than 5° apart
   (`SERVOJ_MAX_GAP_RAD`), nothing is sent, the arm holds still and the run stops.
+- **Alarm or collision**: the run stops and nothing is cleared or resumed on its own. The GUI locks as in an
+  E-STOP; free the arm and press **RECONECTAR**. After a collision the lock is software-only, so the arm can
+  finish backing off (`SetBackDistance`).
 - **Manual jog (IDLE)**: `MovJ` with an 80 ms debounce from the last published point.
 - **Drag Teach**: polls the real arm at 33 Hz and publishes into Gazebo (mirrors the manual motion).
-- **No GUI** (`no_gui:=true`): `mirror_node` reproduces the core of that behavior.
+- **No GUI** (`no_gui:=true`): `mirror_node` reproduces the core of that behavior. After an alarm, check the arm
+  and restart the launch.
 
 The real arm's velocity is set by `SpeedFactor(%)` — synchronized with the GUI slider (forced to 10 % during palpation for safety).
 
@@ -603,7 +607,7 @@ a warning and the arm stays usable.
 |---|---|
 | `SetPayload(kg,x,y,z)` | Mass + eccentric CoG of the tool. Feeds collision detection **and** the `TCPForce` the arm itself publishes on the feedback port — wrong here, wrong in both. Set it with `payload_kg` / `payload_cog_z_mm` |
 | `SetBackDistance(mm)` | How far the arm backs off along the previous trajectory after a collision (0–50 mm) |
-| `SetPostCollisionMode(n)` | `0` = stop, `1` = pause. Default here is **pause**: the tip stops *resting* and the operator decides, instead of the run dying mid-touch |
+| `SetPostCollisionMode(n)` | `0` = stop, `1` = pause. Default here is **pause**: the arm backs off, waits, and the operator decides |
 | `AccJ` / `AccL` / `CP` | Joint and linear acceleration ratios, and the continuous-path radius |
 | `SetTool(1,…)` + `Tool(1)` | The calibrated TCP, when `tcp_calib.json` exists (see the Manual Control tab) |
 

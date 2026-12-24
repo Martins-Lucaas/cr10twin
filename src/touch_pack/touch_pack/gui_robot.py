@@ -29,13 +29,14 @@ from typing import Any
 # NameError e engoliria o erro real da conexão.
 try:
     from .real_driver import (
-        CR10RealDriver, CR10RealDriverConfig, CR10RealDriverError,
+        CR10AlarmError, CR10RealDriver, CR10RealDriverConfig,
+        CR10RealDriverError,
     )
     _REAL_DRIVER_OK = True
 except Exception:  # pragma: no cover
     CR10RealDriver: Any = None
     CR10RealDriverConfig: Any = None
-    CR10RealDriverError = Exception
+    CR10AlarmError = CR10RealDriverError = Exception
     _REAL_DRIVER_OK = False
 
 # `urdf_to_dobot` vem do mesmo import opcional do driver: converter a pose só
@@ -152,7 +153,7 @@ class RobotMixin:
     def _mirror_poll_loop(self) -> None:
         """Envia ServoJ ao braço real a 33 Hz APENAS durante palpação ativa."""
         _drag_read_failures = 0
-        # Alvo longe do braço: ServoJ parado até o fim do run.
+        # Alvo longe do braço, ou alarme: ServoJ parado até o fim do run.
         _congelado = False
         # Período do ServoJ vindo do parâmetro `servoj_period_s` (launch), não
         # uma constante local: é ESTA taxa que governa o braço real, e com ela
@@ -266,15 +267,20 @@ class RobotMixin:
                 self._servoj_longe_do_braco(gap)
                 continue
             try:
-                try:
-                    drv.servo_j_urdf(positions)
-                except CR10RealDriverError:
-                    drv.prepare_servoj()
-                    drv.servo_j_urdf(positions)
+                drv.servo_j_run(positions)
                 self._last_robot_cmd_t = time.monotonic()
                 if self._drag_enabled:
                     self._drag_enabled = False
                     self.root.after(0, self._update_drag_btn_auto, False)
+            except CR10AlarmError as exc:
+                # O run acaba aqui, e quem limpa é o operador. Limpar e
+                # repetir o ponto punha o braço de volta contra o que ele
+                # tinha acabado de bater.
+                _congelado = True
+                self.get_logger().error(f'[MIRROR] ServoJ parado: {exc}')
+                self.root.after(0, self._on_controller_alarm,
+                                time.monotonic(), drv.alarme() == 'colisao')
+                continue
             except CR10RealDriverError as exc:
                 self.get_logger().warning(f'ServoJ falhou: {exc}')
                 continue
@@ -729,13 +735,15 @@ class RobotMixin:
                         return
                     continue
                 failures = 0
-                # Modo 9 = ERROR: E-Stop físico, chave de software de outra
-                # sessão ou outro alarme. Sem isto a GUI seguia mostrando
-                # E-STOP livre e o operador tinha de travar para depois soltar.
-                if re.search(r'\{9\}', resp) and \
-                        not getattr(self, '_estop_latched', False):
-                    self.root.after(0, lambda t=time.monotonic():
-                                    self._on_controller_alarm(t))
+                # Colisão, E-Stop físico, chave de software de outra sessão ou
+                # outro alarme. Sem isto a GUI seguia mostrando E-STOP livre e
+                # o operador tinha de travar para depois soltar.
+                lido = time.monotonic()
+                if not getattr(self, '_estop_latched', False):
+                    alarme = drv.alarme(resp)
+                    if alarme:
+                        self.root.after(0, self._on_controller_alarm, lido,
+                                        alarme == 'colisao')
 
             # Detecção de drag por movimento de juntas
             try:
@@ -850,6 +858,12 @@ class RobotMixin:
                         '[ROBOT] reconectado com E-STOP TRAVADO — braço '
                         'deixado desabilitado. Solte o E-STOP (segundo toque) '
                         'para rearmar.')
+                elif drv.alarme():
+                    # O enable() limparia o alarme sem o operador, e um run em
+                    # curso seguiria. O heartbeat trava a GUI em seguida.
+                    self.get_logger().warn(
+                        '[ROBOT] reconectado com o CR10 em ALARME — não foi '
+                        'limpo nem reabilitado.')
                 else:
                     drv.enable()
                 time.sleep(1.5)
@@ -930,8 +944,11 @@ class RobotMixin:
             self._estop_release()
             return
         self._estop_engage()
-    def _estop_engage(self) -> None:
-        """Primeiro toque: pressiona a chave e congela tudo."""
+    def _estop_engage(self, chave: bool = True) -> None:
+        """Primeiro toque: pressiona a chave e congela tudo.
+
+        `chave=False` trava só em software (ver _on_controller_alarm).
+        """
         # 1. FREEZE do tactile_explorer FSM: congela NO LUGAR, sem tentar ir à
         #    HOME (o STOP normal recuaria à home, arrastando a ferramenta sobre
         #    a superfície se a pose estiver comprometida). Sem isso o explorer
@@ -940,6 +957,8 @@ class RobotMixin:
         # E a palpação que ainda esperava o braço chegar à home não começa
         # sozinha quando a chave for solta.
         self._cancel_pending_start()
+        # Nem o movimento salvo em loop volta a andar.
+        self._exec_stop.set()
 
         # 2. Congela o mirror poll loop (evita ServoJ após a parada).
         cur = self._latest_joint_rad
@@ -967,7 +986,7 @@ class RobotMixin:
         hw_err = 'no driver object — nothing was sent to the controller'
         if self._real_driver is not None:
             try:
-                hw_ok = self._real_driver.emergency_stop()
+                hw_ok = self._real_driver.emergency_stop(chave)
                 if not hw_ok:
                     hw_err = ('EmergencyStop(1) did not reach the controller '
                               '(no dashboard session)')
@@ -1048,14 +1067,24 @@ class RobotMixin:
         self._set_status(
             'E-STOP released — robot re-enabled. Experiments can start again.',
             OK)
-    def _on_controller_alarm(self, t_read: float) -> None:
-        """Heartbeat viu RobotMode 9: trava a GUI como se o E-STOP fosse
+    def _on_controller_alarm(self, t_read: float,
+                             colisao: bool = False) -> None:
+        """Controlador em alarme: trava a GUI como se o E-STOP fosse
         pressionado aqui, para que um toque só rearme o braço.
 
         `t_read` descarta leitura velha: um 9 lido ANTES de um rearme que
         terminou depois re-travaria o braço recém-liberado."""
         if getattr(self, '_estop_latched', False) or \
                 t_read < getattr(self, '_estop_released_at', 0.0):
+            return
+        if colisao:
+            # O braço parou e recua sozinho (SetBackDistance): apertar a chave
+            # do controlador cortaria o recuo, com a ponta ainda encostada.
+            self._estop_engage(chave=False)
+            self._set_status(
+                'COLLISION detected by the CR10 — arm locked, nothing was '
+                'cleared. Free the tool, then press RECONECTAR: the arm stays '
+                'where it is until you move it.', DANGER)
             return
         self._estop_engage()
         self._set_status(

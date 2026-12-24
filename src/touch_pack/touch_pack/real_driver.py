@@ -84,6 +84,10 @@ FEEDBACK_PACKET_SIZE = 1440
 # Modo DragTeach reportado por RobotMode() no firmware V4.5.1.
 ROBOT_MODE_DRAG = 9
 
+# RobotMode que pede o operador: 9 = alarme por limpar, 11 = colisão detectada.
+# (No guia V4.5.1 o arrasto é o 6, e não o 9 acima.)
+ROBOT_MODES_ALARME = (9, 11)
+
 # Todo pacote do feedback começa com MessageSize == 1440 (uint16 LE). É o
 # único marcador de fronteira que o stream oferece, e é o que permite
 # RESSINCRONIZAR: ler outros 1440 B depois de um desalinhamento preserva o
@@ -187,6 +191,10 @@ class CR10RealDriverError(RuntimeError):
     """Erro genérico da camada CR10."""
 
 
+class CR10AlarmError(CR10RealDriverError):
+    """ServoJ recusado por E-STOP, alarme ou colisão: insistir não resolve."""
+
+
 class CR10RealDriver:
     """Encapsula os dois sockets TCP do controlador CR10."""
 
@@ -219,6 +227,8 @@ class CR10RealDriver:
         # Última pose medida válida, (q em rad URDF, instante) — ver
         # servoj_gap_rad.
         self._pose_medida: tuple[np.ndarray, float] | None = None
+        # RobotMode do último pacote de feedback lido.
+        self.last_robot_mode: int | None = None
 
     # conexão
     def _request_control_with_retry(self, retries: int = 4,
@@ -561,8 +571,10 @@ class CR10RealDriver:
         """True enquanto a chave de E-Stop estiver PRESSIONADA por software."""
         return self._estop_engaged
 
-    def emergency_stop(self) -> bool:
+    def emergency_stop(self, chave: bool = True) -> bool:
         """Pressiona a chave de E-Stop — EmergencyStop(1). Idempotente.
+
+        `chave=False` arma só a trava local, sem falar com o controlador.
 
         O braço fica desabilitado e em alarme; nenhum movimento é aceito até
         `release_emergency_stop()`. Deliberadamente NÃO desconecta: soltar a
@@ -581,6 +593,8 @@ class CR10RealDriver:
         """
         self._estop_engaged = True
         self._enabled = False
+        if not chave:
+            return False
         if self.dry_run:
             log.info('[DRY-RUN dash] EmergencyStop(1)')
             return False
@@ -636,6 +650,10 @@ class CR10RealDriver:
 
         resp = self._send_dash('ClearError()')
         log.info('[DASH] ClearError → %s', resp)
+        # A colisão pausa a fila sem esvaziá-la (SetPostCollisionMode(1)): sem
+        # este Stop() o Continue() abaixo terminaria o movimento que bateu.
+        resp = self._send_dash('Stop()')
+        log.info('[DASH] Stop (pós-ClearError) → %s', resp)
         # Continue() after ClearError is required: ClearError clears the alarm
         # but leaves the motion queue paused — Continue() resumes it so MovJ
         # commands actually execute instead of being silently queued forever.
@@ -759,11 +777,15 @@ class CR10RealDriver:
                  axis_id, 'solto' if released else 'travado', resp)
 
     def prepare_servoj(self) -> None:
-        """Reinicia estado interno antes de iniciar o streaming ServoJ."""
+        """Destrava a fila depois de um ServoJ recusado SEM alarme.
+
+        Em alarme levanta CR10AlarmError: quem limpa é o operador. E numa
+        colisão o próprio Continue() já retomaria o movimento interrompido.
+        """
         if self.dry_run:
             return
-        resp = self._send_dash('ClearError()')
-        log.info('[DASH] prepare_servoj ClearError → %s', resp)
+        if self.alarme():
+            raise CR10AlarmError('controlador em alarme ou colisão')
         resp = self._send_dash('Continue()')
         log.info('[DASH] prepare_servoj Continue → %s', resp)
         time.sleep(0.050)   # era 0.200 — 50 ms é suficiente para estabilizar
@@ -820,7 +842,7 @@ class CR10RealDriver:
             # ServoJ não passa por _send_motion (tem o seu próprio caminho de
             # baixa latência), então a trava precisa ser repetida aqui — é
             # justamente o fluxo que continuaria empurrando o braço a 33 Hz.
-            raise CR10RealDriverError(
+            raise CR10AlarmError(
                 'E-STOP ATIVO — streaming ServoJ recusado. Solte a chave '
                 '(segundo toque no botão de E-STOP) para rearmar.')
         # NÃO-FINITO barrado aqui, e não a montante: o deadband dos
@@ -884,7 +906,9 @@ class CR10RealDriver:
                 if resp and complete and not resp.startswith('0'):
                     code = resp.split(',')[0].strip()
                     log.warning('[MOVE] ServoJ erro %s', code)
-                    if code in ('-50001', '-1', '-2', '-3'):
+                    if code in ('-2', '-3'):
+                        raise CR10AlarmError(f'ServoJ recusado ({code})')
+                    if code in ('-50001', '-1'):
                         raise CR10RealDriverError(
                             f'ServoJ não executável ({code})')
             finally:
@@ -897,6 +921,23 @@ class CR10RealDriver:
         if _HAS_CONV:
             q = urdf_to_dobot(q)
         self.servo_j(q.tolist())
+
+    def servo_j_run(self, q_urdf: Sequence[float]) -> None:
+        """Um ponto de ServoJ do run; recusado sem alarme, tenta de novo.
+
+        Em alarme levanta CR10AlarmError e não mexe no controlador. O modo do
+        feedback vem primeiro porque num link lento o ACK da recusa não chega
+        a ser lido; servoj_gap_rad(), chamado antes, é quem o atualiza.
+        """
+        if self.last_robot_mode in ROBOT_MODES_ALARME:
+            raise CR10AlarmError(f'RobotMode {self.last_robot_mode}')
+        try:
+            self.servo_j_urdf(q_urdf)
+        except CR10AlarmError:
+            raise
+        except CR10RealDriverError:
+            self.prepare_servoj()
+            self.servo_j_urdf(q_urdf)
 
     def mov_j_joint_deg(self, q_deg: Sequence[float]) -> None:
         """MovJ articular — PTP em GRAUS (convenção DOBOT)."""
@@ -971,6 +1012,8 @@ class CR10RealDriver:
             log.info('[DASH] Stop → %s', resp)
         except CR10RealDriverError as exc:
             log.warning('[DASH] Stop falhou: %s', exc)
+        if self._estop_engaged:
+            return      # travado depois de uma colisão: ver resume()
         try:
             resp = self._send_dash('Continue()')
             log.info('[DASH] Continue → %s', resp)
@@ -1041,7 +1084,13 @@ class CR10RealDriver:
             log.warning('[DASH] Pause falhou: %s', exc)
 
     def resume(self) -> None:
-        """Continue() — retoma após Pause()."""
+        """Continue() — retoma após Pause().
+
+        Sob a trava do E-STOP, como em `_send_motion`: a colisão trava sem
+        apertar a chave no controlador, e deixa pausado o movimento que bateu.
+        """
+        if self._estop_engaged:
+            raise CR10RealDriverError('E-STOP ATIVO — Continue() recusado.')
         try:
             resp = self._send_dash('Continue()')
             log.info('[DASH] Continue → %s', resp)
@@ -1232,6 +1281,8 @@ class CR10RealDriver:
             if (buf.startswith(FEEDBACK_MARKER, ini) and
                     FEEDBACK_MARKER.startswith(
                         buf[fim:fim + len(FEEDBACK_MARKER)])):
+                self.last_robot_mode = struct.unpack_from(
+                    '<Q', buf, ini + FEEDBACK_ROBOT_MODE_OFFSET)[0]
                 try:
                     q = self._juntas_do_pacote(buf[ini:fim])
                 except CR10RealDriverError:
@@ -1291,6 +1342,28 @@ class CR10RealDriver:
             return self._send_dash('GetErrorID()')
         except CR10RealDriverError:
             return None
+
+    def alarme(self, modo: str | None = None) -> str:
+        """'alarme', 'colisao' ou '' (nenhum). Só lê, nunca limpa.
+
+        `modo` é a resposta de RobotMode(), para quem já a tem em mãos. Com
+        SetPostCollisionMode(1) a colisão também pausa a fila e pode vir como
+        10, o modo do botão Pause: quem separa os dois é o 117 do GetErrorID.
+        """
+        m = re.search(r'\{(\d+)\}', modo or self.robot_mode() or '')
+        n = int(m.group(1)) if m else 0
+        if n != 10 and n not in ROBOT_MODES_ALARME:
+            return ''
+        ids = (self.get_error_id() or '').strip()
+        if n == 11 or re.search(r'\b117\b', ids):
+            tipo = 'colisao'
+        elif n == 9:
+            tipo = 'alarme'
+        else:
+            return ''
+        log.error('[DASH] CR10 em %s: RobotMode %d, GetErrorID %s',
+                  tipo, n, ids)
+        return tipo
 
     # DO da flange (24 V já alimenta a COVVI; ToolDOExecute opcional)
     def tool_do(self, index: int, on: bool) -> None:

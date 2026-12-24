@@ -49,8 +49,8 @@ from .constants import (
 )
 from .kinematics import urdf_to_dobot
 from .real_driver import (
-    CR10RealDriver, CR10RealDriverConfig, CR10RealDriverError,
-    FEEDBACK_PORT, SERVOJ_T_MIN_S,
+    CR10AlarmError, CR10RealDriver, CR10RealDriverConfig,
+    CR10RealDriverError, FEEDBACK_PORT, SERVOJ_T_MIN_S,
 )
 
 _PERIOD_S = 0.030          # 33 Hz — mesmo período do streaming do explorer
@@ -124,6 +124,7 @@ class MirrorNode(Node):
         self._latest_q: list[float] | None = None
         self._driver: CR10RealDriver | None = None
         self._connected = False
+        self._ja_conectou = False
         self._stop = threading.Event()
         self._last_servoj_q: np.ndarray | None = None
         self._movj_timer: threading.Timer | None = None
@@ -173,7 +174,15 @@ class MirrorNode(Node):
                         servoj_period_s=self._servoj_period_s,
                         feedback_port=self._feedback_port))
                 drv.connect()
+                # enable() limpa alarme. Ao subir o nó, quem pediu foi o
+                # operador; numa reconexão, ninguém.
+                if self._ja_conectou and drv.alarme():
+                    self._stop_pub.publish(String(data='stop'))
+                    raise CR10RealDriverError(
+                        'em ALARME, que não foi limpo: confira o braço e '
+                        'reinicie o launch')
                 drv.enable()
+                self._ja_conectou = True
                 with self._lock:
                     self._driver = drv
                     self._connected = True
@@ -263,7 +272,7 @@ class MirrorNode(Node):
     # ── ServoJ loop (palpação ativa) ─────────────────────────────────
     def _servoj_loop(self) -> None:
         period = self._servoj_period_s
-        congelado = False       # alvo longe do braço: parado até o fim do run
+        congelado = False       # alvo longe ou alarme: parado até o fim do run
         t_next = time.monotonic() + period
         while not self._stop.is_set():
             now = time.monotonic()
@@ -307,12 +316,15 @@ class MirrorNode(Node):
                 self._stop_pub.publish(String(data='stop'))
                 continue
             try:
-                try:
-                    drv.servo_j_urdf(q)
-                except CR10RealDriverError:
-                    drv.prepare_servoj()
-                    drv.servo_j_urdf(q)
+                drv.servo_j_run(q)
                 self._last_servoj_q = q_new
+            except CR10AlarmError as exc:
+                congelado = True
+                self.get_logger().error(
+                    f'CR10 em {drv.alarme() or "alarme"} ({exc}): run '
+                    'encerrado, nada foi limpo. Confira o braço e reinicie o '
+                    'launch para religar e ressincronizar.')
+                self._stop_pub.publish(String(data='stop'))
             except CR10RealDriverError as exc:
                 self._drop_connection(exc)
 
