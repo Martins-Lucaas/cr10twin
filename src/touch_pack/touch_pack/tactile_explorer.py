@@ -3863,7 +3863,11 @@ class TactileExplorer(AttackMixin, Node):
                           else self._lc_rate_hz()),
             deadband_tcp_m=_SERVOJ_DEADBAND_RAD * _ARM_REACH_M)
         for _level, _text in findings:
-            getattr(self.get_logger(), _level)(_text)
+            # Uma chamada POR NÍVEL: o rclpy levanta ValueError se a severidade
+            # muda no mesmo ponto de chamada, e a onda abortava em contato.
+            if _level == 'error': self.get_logger().error(_text)
+            elif _level == 'warn': self.get_logger().warn(_text)
+            else: self.get_logger().info(_text)
         # Os achados saem TODOS antes da recusa, de propósito: um ensaio pode
         # esbarrar em dois limites ao mesmo tempo, e descobrir um por run é o
         # que o preflight existe para evitar.

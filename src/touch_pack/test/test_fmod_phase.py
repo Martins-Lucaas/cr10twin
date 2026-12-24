@@ -592,3 +592,47 @@ def test_onda_usa_um_relogio_so_e_monotonico():
     src = inspect.getsource(TactileExplorer._phase_hold_modulated)
     assert 't = time.monotonic() - t0_mono' in src
     assert 'time.time() - t0' not in src
+
+
+class _ChegouAoBraco(Exception):
+    """A onda passou das checagens e foi comandar o braço."""
+
+
+def _onda_ate_o_braco(log, k_nm):
+    """A onda padrão da tela (2–3 N a 2 Hz) pelo _phase_hold_modulated de
+    verdade, em material de rigidez `k_nm`, até a primeira leitura do braço."""
+    import threading
+    from types import SimpleNamespace
+    from touch_pack.tactile_explorer import TactileExplorer, _ForceProfile
+
+    def q_now():
+        raise _ChegouAoBraco
+
+    fsm = SimpleNamespace(
+        get_logger=lambda: log, get_parameter=lambda _n: SimpleNamespace(
+            value=0.030),
+        _params_lock=threading.Lock(), _target_force_n=1.0,
+        _phase_hold=lambda dwell_s: 'ok', _k_est=SimpleNamespace(value=k_nm),
+        _fx_curve=SimpleNamespace(usable=False), _approach_dir=None,
+        _speed_factor_pct=10.0, _fz_raw=lambda: 0.0,
+        _lc_raw_rate_hz=lambda: 390.0, _q_now=q_now)
+    return TactileExplorer._phase_hold_modulated(
+        fsm, _ForceProfile('SINE', 2.0, 3.0, 2.0, 20))
+
+
+def test_onda_com_aviso_roda_e_recusa_nao_vira_excecao():
+    """O rclpy prende a severidade a cada ponto de chamada do logger e levanta
+    ValueError quando ela muda. Com os achados do preflight saindo todos pela
+    mesma chamada, um único aviso abortava o ensaio com a ponta em contato: a
+    onda padrão da tela não rodava em nada acima de ~8 N/mm (24/12/2026).
+
+    Um logger só para todas, como no nó: a severidade fica presa entre runs.
+    """
+    from rclpy.logging import get_logger
+    log = get_logger('test_fmod_phase')
+    for k_nm in (1_000.0,       # sem ressalva
+                 10_000.0,      # aviso: amplitude perto da banda morta
+                 200.0):        # aviso: velocidade de pico
+        with pytest.raises(_ChegouAoBraco):
+            _onda_ate_o_braco(log, k_nm)
+    assert _onda_ate_o_braco(log, 50.0) == 'error'      # rápida demais
