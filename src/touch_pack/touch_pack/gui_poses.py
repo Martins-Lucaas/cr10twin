@@ -550,6 +550,10 @@ class PosesMixin:
         if self._exec_thread is not None and self._exec_thread.is_alive():
             self._set_status('Execution in progress — stop first.', WARN)
             return
+        motivo = self._movement_block_reason()
+        if motivo:
+            self._set_status(f'Saved motion not started: {motivo}.', WARN)
+            return
         mov = self._movement_by_id(mov_id)
         if mov is None:
             return
@@ -596,6 +600,14 @@ class PosesMixin:
                     f'Execution failed: {e}', DANGER))
         finally:
             self._exec_movement_id = None
+        # Enviado o último MovJ, o CR10 ainda cumpre a fila (RobotMode 7), e
+        # um Start agora pegaria o braço a caminho da próxima pose. Esta
+        # thread vive até ele parar: é por ela que o Start espera.
+        drv = self._real_driver
+        while (drv is not None and self._robot_mode == 'MIRROR'
+               and '{7}' in (drv.robot_mode() or '')
+               and not self._exec_stop.wait(0.2)):
+            self._last_robot_cmd_t = time.monotonic()
     def _run_movement_once(self, mov: dict) -> None:
         """Executa uma passagem completa pelo movimento."""
         dur_s = max(0.1, mov.get('dur_s', 2.0))
@@ -653,6 +665,9 @@ class PosesMixin:
                     # verificando _exec_stop a cada 100 ms.
                     deadline = t_step_start + dur_s
                     while not self._exec_stop.is_set():
+                        # Senão o heartbeat vê o braço andar "sem comando" e
+                        # liga o Drag, que impede Start e ⌂ Home de movê-lo.
+                        self._last_robot_cmd_t = time.monotonic()
                         remaining = deadline - time.monotonic()
                         if remaining <= 0.0:
                             break

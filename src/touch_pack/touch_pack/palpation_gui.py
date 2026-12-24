@@ -4053,6 +4053,24 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
             self._mirror_last_target = np.asarray(cur, dtype=np.float64)
         self._set_status('Palpation stopped by the operator.', WARN)
 
+    def _movement_block_reason(self) -> str:
+        """Motivo para não disparar um movimento salvo, ou '' se pode.
+
+        Ele e a palpação movem o mesmo braço; _on_start recusa o inverso. A
+        fase não basta: do clique em Start até o primeiro status do explorer
+        ela ainda diz IDLE, com o braço já indo para a home.
+        """
+        with self._lock:
+            phase = self._latest_phase
+        if self._estop_latched:
+            return 'E-STOP engaged'
+        if phase not in ('IDLE', 'DONE', 'ABORTED'):
+            return f'palpation running ({phase})'
+        if self._starting_palpation or (time.time() - self._start_published_t
+                                        < START_REPUBLISH_LOCKOUT_S):
+            return 'palpation starting'
+        return ''
+
     def _on_start(self):
         # Gate (defesa em profundidade — ver também o bloqueio da aba em
         # _build_body): sem o touch_tool a palpação fica indisponível.
@@ -4075,6 +4093,12 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
             self._set_status(
                 'E-STOP is engaged — press E-STOP again to release and '
                 're-enable the robot before starting.', DANGER)
+            return
+        # Movimento salvo em curso: os MovJ dele cairiam no meio do run.
+        if self._exec_thread is not None and self._exec_thread.is_alive():
+            self._set_status(
+                'A saved motion is still running — press ■ Stop in Poses & '
+                'Motions, or wait for the arm to finish, then Start.', WARN)
             return
         # Conectando: o pré-home veria "sem braço real" e liberaria o run como
         # só simulação; a conexão terminaria no meio dele, com o simulador já
