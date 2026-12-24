@@ -38,14 +38,18 @@ class _CR10:
         return '0,{},;'
 
 
-def _aperta_run(cr10=None, **estado):
-    """Run num movimento de uma pose e 0,1 s."""
-    g = _gui(
+def _tela(cr10, **estado):
+    """GUI com um movimento salvo de uma pose e 0,1 s."""
+    return _gui(
         cr10, _poses=[{'id': 1, 'name': 'a', 'q_deg': [30.0] * 6}],
         _movements=[{'id': 1, 'name': 'm', 'pose_ids': [1],
                      'dur_s': 0.1, 'speed_pct': 10}],
         **estado)
-    g._start_movement(1)
+
+
+def _aperta_run(cr10=None, loop=False, **estado):
+    g = _tela(cr10, **estado)
+    g._start_movement(1, loop)
     return g
 
 
@@ -98,11 +102,39 @@ def test_start_espera_a_fila_do_cr10():
     assert passou
 
 
-def test_stop_libera_o_start():
-    """É o que a recusa do Start manda o operador fazer."""
-    g = _aperta_run(_CR10())
+# ── 3. Os dois botões de Stop encerram o movimento salvo ──────────────
+
+DOIS_STOPS = pytest.mark.parametrize('parar', [
+    lambda g: g._on_stop_palpation(), lambda g: g._stop_execution()],
+    ids=['stop_palpation', 'stop_do_movimento'])
+
+
+@DOIS_STOPS
+def test_stop_encerra_o_loop_e_libera_o_start(parar):
+    """O Stop Palpation só esvaziava a fila do CR10: o braço parava um
+    instante e a thread do loop o mandava para a pose seguinte."""
+    cr10 = _CR10()
+    g = _aperta_run(cr10, loop=True)
     time.sleep(0.3)
-    g._stop_execution()
-    g._exec_thread.join(5.0)
+    parar(g)
+    enviados = cr10.movj
+    g._exec_thread.join(1.0)
+    assert not g._exec_thread.is_alive() and cr10.movj == enviados > 0
     _, passou = _aperta_start(_exec_thread=g._exec_thread)
     assert passou
+
+
+@DOIS_STOPS
+def test_movj_que_ja_ia_sair_nao_sobrevive_ao_stop(parar):
+    """O Stop() chega ao controlador entre a checagem da thread e o MovJ."""
+    cr10 = _CR10()
+    g = _tela(cr10)
+
+    def movj(_q):
+        parar(g)
+        cr10.modo = 7                    # só então o MovJ chega, e o braço anda
+
+    cr10.mov_j_joint_deg = movj
+    g._start_movement(1)
+    g._exec_thread.join(1.0)
+    assert cr10.modo == 5, 'o braço seguiu para a pose depois do Stop'

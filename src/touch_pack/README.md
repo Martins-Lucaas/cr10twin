@@ -215,7 +215,7 @@ own weight.
 ### Poses & Motions tab
 - **Capture a pose** from the real robot (feedback port) or from Gazebo (`/joint_states`).
 - **Drag Teach**: releases the real arm (`DragTeachSwitch`); Gazebo mirrors the manual motion at 33 Hz; drag is detected automatically from joint movement.
-- **Motions**: sequences of N poses + a velocity → interpolated in Gazebo and paced as `MovJ` on the real arm (MIRROR). A Motion and a palpation never run together: **Run** and **Loop** are refused from the moment **Start** is pressed until the run ends (and under E-STOP), and **Start** is refused until the Motion ends and the arm has stopped.
+- **Motions**: sequences of N poses + a velocity → interpolated in Gazebo and paced as `MovJ` on the real arm (MIRROR). A Motion and a palpation never run together: **Run** and **Loop** are refused from the moment **Start** is pressed until the run ends (and under E-STOP), and **Start** is refused until the Motion ends and the arm has stopped. **Stop Palpation** ends a Motion too.
 - **Record drag as a Motion**: with the arm released by Drag Teach, press
   Record and move it by hand — every pose that moves a joint by ≥2° is kept as
   a waypoint (sampled at 5 Hz, capped at 300 waypoints), and on Stop they

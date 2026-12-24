@@ -659,6 +659,11 @@ class PosesMixin:
                     except Exception as exc:
                         log.warning('MovJ falhou: %s', exc)
                         break
+                    if self._exec_stop.is_set():
+                        # O Stop() do botão chegou ao CR10 antes deste MovJ,
+                        # que o levaria à pose assim mesmo.
+                        drv.stop_motion()
+                        break
                     # Aplica pose da mão COVVI se armazenada (Tk-safe via after).
                     self._apply_hand_pose_from_movement(pose)
                     # Aguarda o restante de dur_s para este passo,

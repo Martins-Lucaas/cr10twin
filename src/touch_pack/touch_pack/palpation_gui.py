@@ -4043,6 +4043,7 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
         self._stop_pub.publish(msg)
         # Antes do Stop(): o que ainda não saiu não pode sair depois dele.
         self._cancel_pending_start()
+        self._exec_stop.set()       # movimento salvo: não manda a próxima pose
         # Para o movimento atual e limpa a fila do braço, sem desabilitar.
         if self._robot_connected and self._real_driver is not None:
             self._real_driver.stop_motion()
@@ -4051,7 +4052,7 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
         cur = self._latest_joint_rad
         if cur is not None:
             self._mirror_last_target = np.asarray(cur, dtype=np.float64)
-        self._set_status('Palpation stopped by the operator.', WARN)
+        self._set_status('Stopped by the operator.', WARN)
 
     def _movement_block_reason(self) -> str:
         """Motivo para não disparar um movimento salvo, ou '' se pode.
@@ -4097,8 +4098,8 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
         # Movimento salvo em curso: os MovJ dele cairiam no meio do run.
         if self._exec_thread is not None and self._exec_thread.is_alive():
             self._set_status(
-                'A saved motion is still running — press ■ Stop in Poses & '
-                'Motions, or wait for the arm to finish, then Start.', WARN)
+                'A saved motion is still running — press ■ Stop Palpation, '
+                'or wait for the arm to finish, then Start.', WARN)
             return
         # Conectando: o pré-home veria "sem braço real" e liberaria o run como
         # só simulação; a conexão terminaria no meio dele, com o simulador já
