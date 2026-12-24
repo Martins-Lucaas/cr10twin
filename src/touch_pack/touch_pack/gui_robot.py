@@ -238,11 +238,14 @@ class RobotMixin:
             # enquanto o MovJ viaja, o follow espelha o feedback real → sim.
             with self._lock:
                 phase = self._latest_phase
+                travado = self._estop_latched
             if phase in ('IDLE', 'DONE', 'ABORTED'):
                 _congelado = False
                 self._mirror_follow_tick()
                 continue
-            if _congelado:
+            # Com o E-STOP travado nem tenta: cada recusa limpava o alarme do
+            # controlador, e a tentativa em curso passava ao soltar a chave.
+            if _congelado or travado:
                 continue
             positions = self._latest_joint_rad
             if positions is None:
@@ -1024,7 +1027,22 @@ class RobotMixin:
                     DANGER)
                 self._refresh_estop_button()
                 return
-        self._estop_latched = False
+            # O braço parou no meio do caminho e os sliders seguem na pose
+            # de antes: 1 mm de jog o levaria inteiro até ela.
+            self._real_driver.poll_feedback()
+            medida = self._real_driver._pose_medida   # nunca é zeros
+            if medida is not None and self._robot_mode == 'MIRROR':
+                with self._suppress():
+                    for j, q in zip(ARM_JOINTS, medida[0]):
+                        lo, hi = ARM_LIMITS_DEG[j]
+                        self.arm_sliders[j].set(
+                            max(lo, min(hi, math.degrees(float(q)))))
+        with self._lock:
+            self._estop_latched = False
+            # Sem esperar o próximo status (ver _cb_status): o clique dado
+            # enquanto a chave soltava roda antes dele.
+            if self._latest_phase == 'FROZEN':
+                self._latest_phase = 'IDLE'
         self._estop_released_at = time.monotonic()
         self._refresh_estop_button()
         self._set_status(

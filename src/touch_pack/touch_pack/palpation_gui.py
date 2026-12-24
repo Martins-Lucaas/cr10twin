@@ -77,7 +77,8 @@ QOS_COMMAND = QoSProfile(
 # fora, o cronômetro contava para sempre depois de um E-STOP.
 # Não confundir com a lista de fases INATIVAS do espelhamento
 # (mirror_node._IDLE_PHASES): num FROZEN o braço continua sob comando do
-# explorer, então o espelho segue ativo.
+# explorer, então o espelho segue ativo. Nesta GUI a chave do E-STOP vem
+# antes: travada, nada vai ao braço; solta, FROZEN vale IDLE (_cb_status).
 _PHASE_ENDED = ('IDLE', 'DONE', 'ABORTED', 'FROZEN')
 
 # Constantes compartilhadas (fonte única GUI ↔ explorer ↔ nós auxiliares).
@@ -3690,11 +3691,17 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
     # ROS subscriptions (rodam no executor)
     def _cb_status(self, msg: PalpationStatus):
         with self._lock:
-            if msg.phase != self._latest_phase:
+            # O explorer fica em FROZEN até o próximo Start. Solto o E-STOP,
+            # o run acabou e o braço volta a ser do operador, como em IDLE:
+            # contada como run, a fase impedia o ⌂ Home e o Start de movê-lo.
+            phase = msg.phase
+            if phase == 'FROZEN' and not self._estop_latched:
+                phase = 'IDLE'
+            if phase != self._latest_phase:
                 self._phase_t_start = time.time()
                 # Nova fase → novo zero do odômetro (fixado no refresh).
                 self._phase_p0 = None
-            self._latest_phase = msg.phase
+            self._latest_phase = phase
             # Fim do run → fecha a gravação que o próprio run abriu. Via
             # `after` porque _stop_recording toca widgets Tk e esta callback
             # roda na thread do executor ROS.
