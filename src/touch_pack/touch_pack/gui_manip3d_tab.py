@@ -70,7 +70,9 @@ import numpy as np
 import threading
 import tkinter as tk
 from .constants import ARM_JOINTS
-from .gui_constants import ARM_LIMITS_DEG, MANIP_TRAJ_DURATION_S
+from .gui_constants import (
+    ARM_LIMITS_DEG, CAM_HAS_ARM, MANIP_TRAJ_DURATION_S,
+)
 from .ui_helpers import (
     BG,
     BORDER,
@@ -295,6 +297,8 @@ class Manip3DTabMixin:
             return 'drag teach active — release it first'
         if self._exec_movement_id is not None:
             return 'motion running — drag disabled'
+        if self._cam_arm is not None:
+            return CAM_HAS_ARM
         return ''
     def _manip_refresh_gate(self) -> None:
         view = self._manip_view

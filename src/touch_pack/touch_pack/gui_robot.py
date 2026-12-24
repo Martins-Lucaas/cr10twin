@@ -151,7 +151,7 @@ class RobotMixin:
         except CR10RealDriverError as exc:
             self.get_logger().warning(f'Mirror MovJ falhou: {exc}')
     def _mirror_poll_loop(self) -> None:
-        """Envia ServoJ ao braço real a 33 Hz APENAS durante palpação ativa."""
+        """ServoJ ao braço real a 33 Hz, só na palpação ou com ele na câmera."""
         _drag_read_failures = 0
         # Alvo longe do braço, ou alarme: ServoJ parado até o fim do run.
         _congelado = False
@@ -240,7 +240,8 @@ class RobotMixin:
             with self._lock:
                 phase = self._latest_phase
                 travado = self._estop_latched
-            if phase in ('IDLE', 'DONE', 'ABORTED'):
+            cam = self._cam_arm
+            if phase in ('IDLE', 'DONE', 'ABORTED') and not (cam and cam.real):
                 _congelado = False
                 self._mirror_follow_tick()
                 continue
@@ -304,6 +305,10 @@ class RobotMixin:
         else:
             motivo = 'no valid joint reading from the CR10. Reconnect it'
         self.get_logger().error(f'[MIRROR] ServoJ congelado: {motivo}.')
+        if self._cam_arm is not None:
+            self.root.after(0, self._cam_arm_off,
+                            f'Real arm HELD STILL: {motivo}.', DANGER)
+            return
         msg = String()
         msg.data = 'stop'
         self._stop_pub.publish(msg)
@@ -959,6 +964,14 @@ class RobotMixin:
         self._cancel_pending_start()
         # Nem o movimento salvo em loop volta a andar.
         self._exec_stop.set()
+        # A câmera larga o braço e a mão real: o quadro seguinte fecharia de
+        # novo os dedos que o passo 4 abre.
+        self._cam_arm = None
+        if self._cam_mirror_var is not None:
+            self._cam_mirror_var.set(False)
+        if self._eci_posn_after is not None:
+            self.root.after_cancel(self._eci_posn_after)
+            self._eci_posn_after = None
 
         # 2. Congela o mirror poll loop (evita ServoJ após a parada).
         cur = self._latest_joint_rad

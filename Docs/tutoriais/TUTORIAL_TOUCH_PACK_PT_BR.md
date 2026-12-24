@@ -174,12 +174,26 @@ Troque `1` por um ID presente. Configure os IDs e comprimentos dos segmentos con
 
 ## 7. Câmera para movimentar a mão
 
-A função **CAM** usa a webcam para estimar flexão dos dedos e comandar a mão simulada. Está disponível em modo `hand`; precisa de OpenCV e de uma versão compatível da API **MediaPipe Hands**. É um recurso opcional, com dependências e validação próprias na seção 12. A câmera padrão é índice 0.
+A função **CAM** usa a webcam para estimar a flexão dos dedos e comandar a mão simulada e, se você ligar, mover o braço dentro de uma caixa pequena. Está disponível em modo `hand`; precisa de OpenCV e de uma versão compatível da API **MediaPipe Hands**. É um recurso opcional, com dependências e validação próprias na seção 12. A câmera padrão é índice 0.
 
 1. Conecte a webcam, libere acesso a `/dev/video0` e feche outros programas que a estejam usando.
 2. Inicie `end_effector:=hand control_mode:=sim_only imu:=false` e selecione **CAM OFF** para ativar; observe a janela de pré-visualização.
-3. Em boa iluminação, mostre uma mão e flexione os dedos. Compare os movimentos com a mão simulada; a câmera também pode movimentar a junta 6 simulada do braço. Se não houver reconhecimento, confira câmera, permissões, dependências e mensagens no terminal.
+3. Em boa iluminação, mostre uma mão e flexione os dedos. Compare os movimentos com a mão simulada. Se não houver reconhecimento, confira câmera, permissões, dependências e mensagens no terminal.
 4. Desative novamente no botão CAM ou feche a pré-visualização. Antes de comandar a mão física, confira os controles **→ real**, conexão COVVI e **ECI ON**; o movimento real do CR10 exige também a configuração correspondente de espelhamento. Teste com espaço livre e supervisão.
+
+### Mover o braço pela câmera
+
+1. Leve o braço à pose de trabalho e clique em **Move the arm** na janela do vídeo. A caixa fica centrada onde a mão do robô está.
+2. Ponha a palma sobre o círculo e espere 1 s, até ele fechar e ficar verde. Antes disso nada se move.
+3. Mova a mão para os lados, para cima ou para baixo: a do robô acompanha até **±3**, **±5** ou **±10 cm**. Incline a mão (para os lados, para a câmera ou para trás) ou gire-a: a do robô inclina até 45° e gira até 90°. Em **Turn only** ela só inclina e gira, sem sair do lugar.
+4. O desenho *robot hand*, no canto do vídeo, mostra para onde a mão do robô aponta. Com a palma de frente, a câmera lê a inclinação para a frente pela metade: incline um pouco mais e guie-se pelo desenho.
+
+- As direções são as de quem está atrás da base, olhando para onde o braço alcança. De frente para ele, marque **I face the arm**.
+- Mão fora do vídeo por 0,3 s, ou leitura que salta, para o braço. Volte a palma ao círculo, que marca onde ele parou. Para centrar a caixa em outro lugar, desligue e ligue **Move the arm**.
+- **■ Stop**, **Esc** (nas duas janelas) e **E-STOP** tiram o braço da câmera. Enquanto ele está nela, jog, Home, Motion, IMU e arrasto 3D são recusados.
+- Ao inclinar, a palma do robô fica no lugar e o braço todo se ajeita em volta dela: o cotovelo anda uns 20 cm na inclinação máxima. Deixe espaço livre em volta do braço, não só da mão.
+- A mão do robô para a uns 3 cm do próprio braço e da base. Da mesa, da amostra e das pessoas o programa não sabe nada: isso fica com você.
+- No robô real (**→ real**, em MIRROR), comece por **Turn only** ou **±3 cm**, com uma pessoa junto à parada física.
 
 O rastreamento depende de iluminação, posição, calibração e versão das bibliotecas; não trate uma estimativa visual como medição clínica ou comando seguro por si só.
 
@@ -187,7 +201,7 @@ O rastreamento depende de iluminação, posição, calibração e versão das bi
 
 ### 8.1 Barra superior
 
-- **Stop (Esc):** em qualquer aba, para o que estiver movendo o braço, sem desabilitá-lo. Durante uma palpação, o braço então recua e volta à home.
+- **Stop (Esc):** em qualquer aba, para o que estiver movendo o braço, sem desabilitá-lo. Também tira o braço da câmera. Durante uma palpação, o braço então recua e volta à home.
 - **E-STOP:** parada de emergência disponibilizada pela interface; mantenha também acesso à parada física.
 - **CR10 ROBOT:** IP do controlador, conexão e seleção/indicação de modo simulado ou espelhado.
 - **COVVI HAND** em modo mão: IP, **Connect**, **ECI**, **PWR**, **CAM** e a opção **→ real**. A conexão e o acionamento da mão dependem do driver e do hardware, não apenas de abrir o Gazebo.

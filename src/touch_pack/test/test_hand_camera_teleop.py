@@ -1,59 +1,53 @@
-"""Testes do touch_pack.hand_camera_teleop — o núcleo puro de mapeamento
-landmarks → flexão 0–1 (curls_from_landmarks). Não toca cv2/mediapipe.
+"""Testes do touch_pack.hand_camera_teleop — o núcleo puro que lê a mão nos
+landmarks: flexão 0–1 dos dedos e giro da palma. Não toca cv2/mediapipe.
 
-Os landmarks sintéticos vêm de uma FK 2D de dedos de 3 elos: cada dedo é
-uma cadeia que dobra `t` ∈ [0,1] radianos-fração nas juntas. `t=0` é o
-dedo estendido; `t=1` é o punho fechado.
+A mão sintética é 3D, em pixels e nos eixos da imagem espelhada (x para a
+direita, y para baixo, z para longe da câmera): palma plana de frente e dedos
+que dobram para a câmera. `t=0` é o dedo estendido; `t=1`, o punho fechado.
 """
 import math
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
 from touch_pack.hand_camera_teleop import (
-    JOINTS, ARM_KEYS, curls_from_landmarks, wrist_pronation_j6_deg,
-    _J6_CENTER_DEG, _INDEX_MCP, _PINKY_MCP, _angle_deg, _lerp01,
+    JOINTS, HandCameraTeleop, curls_from_landmarks, palm_angles_deg,
+    _angle_deg, _lerp01,
 )
 
-_UP = -math.pi / 2          # "para cima" na imagem (y cresce para baixo)
-_MAX_BEND = math.radians(95)
+_LONGOS = ('Index', 'Middle', 'Ring', 'Little')
 
 
-def _chain(base_xy, base_dir, lengths, t):
-    """Cadeia planar: devolve [p0(base), p1, p2, p3]. `t` dobra as juntas."""
-    pts = [np.array(base_xy, float)]
-    ang = base_dir
-    p = np.array(base_xy, float)
-    for i, L in enumerate(lengths):
-        ang = ang + t * _MAX_BEND * (0.8 if i == 0 else 1.0)
-        p = p + L * np.array([math.cos(ang), math.sin(ang)])
-        pts.append(p.copy())
-    return pts
+def _gira(eixo, graus):
+    x, y, z = np.asarray(eixo, float) / np.linalg.norm(eixo)
+    K = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
+    t = math.radians(graus)
+    return np.eye(3) + math.sin(t) * K + (1 - math.cos(t)) * K @ K
 
 
-def _hand(t_long=0.0, t_thumb=0.0, thumb_base_dir=math.radians(-150)):
-    """Monta os 21 landmarks (x, y em pixels). `t_long` fecha os 4 dedos
-    longos; `t_thumb` fecha o polegar; `thumb_base_dir` gira o polegar
-    (mais para −90° ≈ oposição/atravessado na palma)."""
-    lm = [None] * 21
-    lm[0] = np.array([320.0, 470.0])                 # wrist
-
-    long_fingers = {
-        'Index':  (5,  (292.0, 345.0)),
-        'Middle': (9,  (320.0, 340.0)),
-        'Ring':   (13, (348.0, 346.0)),
-        'Little': (17, (374.0, 356.0)),
-    }
-    for _name, (mcp_idx, mcp_xy) in long_fingers.items():
-        chain = _chain(mcp_xy, _UP, (46.0, 30.0, 24.0), t_long)
-        for k in range(4):
-            lm[mcp_idx + k] = chain[k]
-
-    thumb = _chain((298.0, 430.0), thumb_base_dir, (34.0, 30.0, 26.0), t_thumb)
-    for k in range(4):
-        lm[1 + k] = thumb[k]                         # 1..4 = CMC, MCP, IP, TIP
-
-    return np.array(lm, dtype=np.float64)
+def _hand(t_long=0.0, t_thumb=0.0, opos=0.0, giro=0.0, esquerda=False):
+    """Os 21 landmarks. `opos` leva o polegar de ao lado da palma (0) para
+    cruzado na frente dela (1); `giro` vira o punho, em graus."""
+    lm = np.zeros((21, 3))
+    for base, x, y in ((5, -28, -125), (9, 0, -130), (13, 26, -122),
+                       (17, 50, -108)):
+        p, d = np.array([x, y, 0.0]), np.array([0.0, -1.0, 0.0])
+        lm[base] = p
+        for k, L in enumerate((46, 30, 24)):
+            d = _gira((1, 0, 0), 75 * t_long) @ d      # para a câmera
+            lm[base + k + 1] = p = p + L * d
+    # Polegar: sai do lado do indicador e dá a volta no eixo dos dedos.
+    R = _gira((0, 1, 0), -110 * opos)
+    p, d = R @ np.array([-20.0, -25.0, 0.0]), R @ np.array([-0.6, -0.8, 0.0])
+    lm[1] = p
+    for k, L in enumerate((38, 32, 26)):
+        lm[k + 2] = p = p + L * d
+        d = _gira(R @ np.array([0.0, 0.0, 1.0]), 55 * t_thumb) @ d
+    lm = lm @ _gira((0, 1, 0), giro).T
+    if esquerda:
+        lm = lm * (-1.0, 1.0, 1.0)
+    return lm + (320.0, 400.0, 0.0)
 
 
 # ── helpers geométricos ───────────────────────────────────────────────
@@ -107,60 +101,103 @@ def test_thumb_closes_when_bent():
     assert closed_c > open_c + 0.2
 
 
-def test_rotate_tracks_thumb_to_pinky_distance():
-    """Rotate (oposição) sobe quando a ponta do polegar se aproxima do
-    lado do dedo mínimo. Aqui movemos SÓ o landmark do polegar (4)."""
-    base = _hand(t_thumb=0.2)
-    pinky_mcp = base[17]
-    palm_w = np.linalg.norm(base[5] - base[17])
-
-    apart = base.copy()
-    apart[4] = pinky_mcp + np.array([palm_w, 0.0])        # longe do mínimo
-    across = base.copy()
-    across[4] = pinky_mcp + np.array([0.45 * palm_w, 0.0])  # perto do mínimo
-
-    assert (curls_from_landmarks(across)['Rotate']
-            > curls_from_landmarks(apart)['Rotate'] + 0.2)
+def test_rotate_e_o_polegar_indo_para_a_frente_da_palma():
+    lido = [curls_from_landmarks(_hand(opos=o))['Rotate']
+            for o in (0.0, 0.25, 0.5, 0.75, 1.0)]
+    assert lido[0] == 0.0 and lido[-1] == 1.0
+    assert lido == sorted(lido)
 
 
-# ── joint6 do braço ← pronação/supinação do punho (palma ↔ dorso) ────
-
-def _wpalm(theta_deg=0.0):
-    """World-landmarks 3D de uma palma plana (só wrist/index_MCP/pinky_MCP),
-    girada `theta_deg` em torno do eixo longo (y) = pronação. θ=0 → palma
-    de frente p/ a câmera (normal em +z)."""
-    base = np.zeros((21, 3))
-    base[_INDEX_MCP] = (-0.04, -0.08, 0.0)
-    base[_PINKY_MCP] = (0.04, -0.08, 0.0)
-    t = math.radians(theta_deg)
-    R = np.array([[math.cos(t), 0.0, math.sin(t)],
-                  [0.0, 1.0, 0.0],
-                  [-math.sin(t), 0.0, math.cos(t)]])
-    return (R @ base.T).T
+@pytest.mark.parametrize('esquerda', [False, True], ids=['direita', 'esquerda'])
+@pytest.mark.parametrize('t', [0.0, 0.5, 1.0])
+def test_girar_o_punho_nao_mexe_os_dedos(t, esquerda):
+    """No plano da imagem, um punho fechado ia de 0,96 a 0,02 só de virar."""
+    de_frente = curls_from_landmarks(_hand(t, t, t, 0.0, esquerda))
+    for giro in (-80, -40, 40, 80, 150):
+        lido = curls_from_landmarks(_hand(t, t, t, giro, esquerda))
+        assert lido == pytest.approx(de_frente, abs=1e-6), giro
 
 
-def test_j6_key_name():
-    assert ARM_KEYS == ('ArmJ6',)
+# ── para onde a mão aponta → joint4 a joint6 ─────────────────────────
+
+@pytest.mark.parametrize('esquerda', [False, True], ids=['direita', 'esquerda'])
+@pytest.mark.parametrize('t', [0.0, 1.0], ids=['aberta', 'fechada'])
+def test_inclinacao_da_mao(t, esquerda):
+    def lido(R):
+        m = _hand(t, t, t, 30.0, esquerda) @ R.T
+        return np.array(palm_angles_deg(m))
+
+    zero = lido(np.eye(3))
+    assert zero[:2] == pytest.approx([0.0, 0.0], abs=1e-6)
+    for g in (-80, -45, -10, 10, 45, 80):
+        # Imagem: +z afasta da câmera; girar em x traz os dedos (−y) para ela.
+        assert lido(_gira((1, 0, 0), g)) - zero == pytest.approx(
+            [g, 0.0, 0.0], abs=1e-6)
+        assert lido(_gira((0, 0, 1), g)) - zero == pytest.approx(
+            [0.0, g, 0.0], abs=1e-6)
 
 
-def test_j6_zero_when_palm_faces_camera():
-    assert wrist_pronation_j6_deg(_wpalm(0.0)) == pytest.approx(
-        _J6_CENTER_DEG, abs=2.0)
+# ── giro da palma → joint6 ───────────────────────────────────────────
+
+@pytest.mark.parametrize('esquerda', [False, True], ids=['direita', 'esquerda'])
+def test_giro_no_sentido_de_joint6(esquerda):
+    """Positivo é o lado direito da mão vindo para a câmera: o anti-horário
+    visto de cima, e joint6 gira assim com os dedos para cima."""
+    def lido(g):
+        return palm_angles_deg(_hand(0.2, 0.2, 0.2, g, esquerda))[2]
+
+    v = _hand(giro=20.0, esquerda=esquerda)
+    lado_direito = max(v[5], v[17], key=lambda p: p[0])
+    sinal = 1.0 if lado_direito[2] < 0 else -1.0
+    for g in (-70, -20, 20, 70):
+        d = (lido(g) - lido(0) + 180.0) % 360.0 - 180.0
+        assert d == pytest.approx(sinal * g, abs=1e-6)
 
 
-def test_j6_tracks_pronation_sign_and_monotonic():
-    prev = -1e9
-    seen = {}
-    for ang in (-60, -30, 0, 30, 60):
-        seen[ang] = wrist_pronation_j6_deg(_wpalm(ang))
-        assert seen[ang] >= prev - 1e-9, (ang, seen[ang], prev)
-        prev = seen[ang]
-    assert abs(seen[60] - _J6_CENTER_DEG) > 20.0
-    assert (seen[60] - _J6_CENTER_DEG) == pytest.approx(
-        _J6_CENTER_DEG - seen[-60], abs=1e-6)
+# ── o que sai para a GUI ─────────────────────────────────────────────
+
+def test_mao_parada_nao_manda_nada_e_so_o_dedo_que_mexeu_muda():
+    saiu = []
+    cam = HandCameraTeleop(saiu.append)
+    base = dict.fromkeys(JOINTS, 0.5)
+    cam._maybe_emit(base)
+    for ruido in (0.01, -0.015, 0.019):
+        cam._maybe_emit({k: 0.5 + ruido for k in JOINTS})
+    assert saiu == [base]
+    cam._maybe_emit({**{k: 0.51 for k in JOINTS}, 'Index': 0.6})
+    assert saiu[1:] == [{**base, 'Index': 0.6}]
 
 
-def test_j6_back_of_hand_saturates_opposite_to_palm():
-    # dorso de frente (θ≈180) → satura no extremo oposto ao da palma de perfil.
-    back = wrist_pronation_j6_deg(_wpalm(179.0))
-    assert abs(back - _J6_CENTER_DEG) == pytest.approx(90.0, abs=1.0)
+def test_a_palma_some_junto_com_a_mao():
+    """É por `palm` que o braço sabe que a câmera perdeu a mão."""
+    def quadro(pts):
+        lm = None if pts is None else [SimpleNamespace(landmark=[
+            SimpleNamespace(x=x / 640, y=y / 480, z=z / 640)
+            for x, y, z in pts])]
+        return SimpleNamespace(multi_hand_landmarks=lm)
+
+    fila = [quadro(_hand(giro=30.0)), quadro(None)]
+    lidos = []
+    cam = HandCameraTeleop(lambda _c: None, show_window=False)
+    img = np.zeros((480, 640, 3), np.uint8)
+    cam._cv2 = SimpleNamespace(flip=lambda f, _c: f, cvtColor=lambda f, _c: f,
+                               COLOR_BGR2RGB=0)
+
+    def le():
+        lidos.append(cam.palm)
+        if not fila:
+            cam._stop.set()
+        return True, img.copy()
+
+    cam._cap = SimpleNamespace(read=le, release=lambda: None)
+    cam._hands = SimpleNamespace(close=lambda: None, process=lambda _f: (
+        fila.pop(0) if fila else quadro(None)))
+    cam._loop()
+    assert cam.error is None
+    antes, vendo, perdeu = lidos
+    assert antes is None and perdeu is None
+    x, y, *angulos, _t = vendo
+    centro = _hand(giro=30.0)[[0, 5, 9, 13, 17]].mean(axis=0)
+    assert (x, y) == pytest.approx(((centro[0] - 320) / 480,
+                                    (240 - centro[1]) / 480))
+    assert angulos == pytest.approx(palm_angles_deg(_hand(giro=30.0)))

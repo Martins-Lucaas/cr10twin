@@ -37,7 +37,9 @@ from sensor_msgs.msg import Imu
 from std_msgs.msg import String
 
 from .constants import ARM_JOINTS, CONFIG_DIR
-from .gui_constants import ARM_LIMITS_DEG, MANIP_TRAJ_DURATION_S
+from .gui_constants import (
+    ARM_LIMITS_DEG, CAM_HAS_ARM, MANIP_TRAJ_DURATION_S,
+)
 from .imu_math import (
     LIMB_AXES, AccelIntegrator, cartesian_target, chain_position, clamp_radius, quat_to_R,
     step_toward_pose,
@@ -536,6 +538,8 @@ class IMUMixin:
             return 'drag teach active'
         if self._exec_movement_id is not None:
             return 'motion running'
+        if self._cam_arm is not None:
+            return CAM_HAS_ARM
         return ''
 
     def _imu_start_pose_problem(self, q_deg: dict[str, float]) -> str:

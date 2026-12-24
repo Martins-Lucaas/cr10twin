@@ -309,12 +309,22 @@ Same gates as the joint jog: the drag is blocked during palpation (the explorer 
 
 ### Header
 - Hand and CR10 arm IPs + Connect/Disconnect · SIM_ONLY ↔ MIRROR dropdown, with a label saying whether commands move the **real arm** or only the simulation · ECI ON/OFF · PWR ON/OFF · **CAM ON/OFF** · E-STOP.
-- **■ Stop** (or **Esc**), in every tab, stops whatever is moving the arm without disabling it: jog, Home, Motion, IMU tracking, 3D drag, camera (its **→ real** box is unchecked) and palpation. During a palpation the arm then backs off and returns home, as with **Stop Palpation**.
+- **■ Stop** (or **Esc**), in every tab, stops whatever is moving the arm without disabling it: jog, Home, Motion, IMU tracking, 3D drag, camera (which lets go of the arm and unchecks **→ real**) and palpation. During a palpation the arm then backs off and returns home, as with **Stop Palpation**.
 
 #### Camera hand control (`CAM`)
-Vision-based teleoperation of the COVVI hand. Toggling **CAM ON** (only in `hand` mode) opens the default USB camera (`camera_index`, default `0`), tracks one hand with **MediaPipe Hands** and maps per-finger flexion onto the 6 COVVI hand sliders in real time — so it drives the sim, and the real hand too when **ECI** is ON. A separate OpenCV window shows the tracked landmarks and the flexion bars; press `ESC` on it, toggle **CAM OFF**, or close the GUI to release the camera.
+Toggling **CAM ON** (only in `hand` mode) opens the default USB camera (`camera_index`, default `0`), tracks one hand with **MediaPipe Hands** and maps the flexion of each finger onto the 6 COVVI joints of the simulation. **→ real** also sends it to the hardware: the COVVI hand (needs **ECI ON**) and, if the camera has the arm, the CR10 in MIRROR mode. The *Camera Hand Control* window shows the video with the landmarks and the flexion bars; closing it, or **CAM OFF**, releases the camera.
 
-Optional dependency, lazily imported: `python3 -m pip install "mediapipe>=0.10,<0.11"`. If it is missing the button reports it and does nothing else. The landmark→flexion math lives in `touch_pack/hand_camera_teleop.py` (`curls_from_landmarks`, unit-tested without a camera); the tuning constants at the top of that file usually need a pass on a new camera/lighting setup.
+**Move the arm**, in that window (default **off**), makes the robot hand follow yours inside a small box centred where it is when you turn it on:
+
+1. Hold your palm on the circle for 1 s, until it fills up and turns green. Nothing moves before that.
+2. Your hand moving sideways, up or down moves the robot hand up to **±3**, **±5** or **±10 cm**. Tilting your hand (sideways, toward the camera or away from it) or turning it does the same to the robot hand, up to 45° of tilt and 90° of turn. The robot palm stays in place and the whole arm rearranges itself around it: at full tilt the elbow moves about 20 cm, so keep the space around the arm clear too. **Turn only** tilts and turns without moving the palm. The distance to the camera is not used.
+3. The *robot hand* drawing in the corner of the video shows where the robot hand points. With your palm facing the camera, MediaPipe reads small forward tilts as about half of what they are: tilt a bit more and go by the drawing.
+
+Directions are those of someone standing behind the base, looking the way the arm reaches; check **I face the arm** if you are in front of it. If your hand leaves the video for 0.3 s, or the reading jumps, the arm stops and waits for your palm on the circle again, which marks where it stopped. To centre the box on a new spot, turn **Move the arm** off and on.
+
+While the camera has the arm, the jog, Home, Motion, IMU tracking and 3D drag are refused. **■ Stop**, **Esc** (in either window) and E-STOP take it back. With **→ real**, the simulation first goes to the pose of the real arm; then the CR10 follows it with `ServoJ`, at up to 8 cm/s and 25°/s per joint, and is held still if the two ever get more than 5° apart. The robot hand also stops about 3 cm short of its own arm and base, but nothing here knows about the table, the sample or people. The limits are constants at the top of `touch_pack/camera_arm.py`.
+
+Optional dependency, lazily imported: `python3 -m pip install "mediapipe>=0.10,<0.11"`. If it is missing the button reports it and does nothing else. The landmark→flexion math lives in `touch_pack/hand_camera_teleop.py` (`curls_from_landmarks`, unit-tested without a camera); if one of your fingers does not open or close all the way, adjust its angles at the top of that file.
 
 ---
 

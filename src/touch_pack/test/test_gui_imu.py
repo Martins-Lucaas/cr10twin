@@ -65,7 +65,7 @@ class _Host(gui_imu.IMUMixin):
         self._latest_phase = 'IDLE'
         self._estop_latched = False
         self._drag_enabled = False
-        self._exec_movement_id = None
+        self._exec_movement_id = self._cam_arm = None
         self._robot_mode = 'SIM_ONLY'
         self.arm_sliders = {j: tk.DoubleVar(root, value=Q_START_DEG[j])
                             for j in ARM_JOINTS}

@@ -74,7 +74,8 @@ class HandMixin:
         eci_id, deg = spec
         self._apply_hand_preset(deg, eci_grip_id=eci_id)
         self._set_status(f'Grip COVVI > {name} (id={eci_id})', OK)
-    def _publish_hand_from_sliders(self, *, allow_real: bool = True):
+    def _publish_hand_from_sliders(self, *, allow_real: bool = True,
+                                   duration_s: float | None = None):
         if self._suppressing:
             return
         # No modo touch_tool a coluna da mão não é construída (sem sliders).
@@ -90,7 +91,8 @@ class HandMixin:
                     return
                 primary_deg[j] = float(v)
                 primary_rad[j] = _math.radians(v)
-            duration_s = self._move_duration_seconds()
+            if duration_s is None:
+                duration_s = self._move_duration_seconds()
         # Versão B (mirror real→sim): quando a telemetria DigitPosnAll está
         # chegando, a mão simulada segue a POSIÇÃO MEDIDA da mão real (em
         # _on_real_hand_posn) — assim o sim acompanha a velocidade física.
@@ -210,16 +212,16 @@ class HandMixin:
             except Exception:
                 pass
     def _schedule_eci_posn(self, deg_dict: dict) -> None:
-        """Debounce de 60 ms para SetDigitPosn — evita flood de serviço."""
+        """No máximo um SetDigitPosn a cada 60 ms, sempre com o último pedido.
+
+        Recomeçar a espera a cada pedido deixava a mão real parada enquanto
+        os dedos do operador (ou o slider) se mexiam."""
         if not self._eci_enabled or self._cli_eci_posn is None:
             return
-        if self._eci_posn_after is not None:
-            try:
-                self.root.after_cancel(self._eci_posn_after)
-            except Exception:
-                pass
-        self._eci_posn_after = self.root.after(
-            60, lambda v=dict(deg_dict): self._send_eci_posn_now(v))
+        self._eci_posn_deg = dict(deg_dict)
+        if self._eci_posn_after is None:
+            self._eci_posn_after = self.root.after(
+                60, lambda: self._send_eci_posn_now(self._eci_posn_deg))
     def _send_eci_posn_now(self, deg_dict: dict) -> None:
         """Envia SetDigitPosn convertendo graus → escala ECI 0-200."""
         self._eci_posn_after = None
@@ -243,7 +245,10 @@ class HandMixin:
         # O firmware COVVI clampa velocidades abaixo de Speed.MIN=15 para 15
         # (eci/primitives/speed.py) — clampar aqui evita depender do warning
         # silencioso do driver e deixa o valor efetivo explícito.
-        req.speed.value = max(15, min(100, int(sf)))
+        # Pela câmera a mão tem de alcançar os dedos do operador, e o Speed
+        # padrão (10 %) daria a mínima: usa pelo menos os 50 do grasp_ml_pack.
+        minima = 15 if self._cam_teleop is None else 50
+        req.speed.value = max(minima, min(100, int(sf)))
         req.thumb  = _to_eci('Thumb',  deg_dict.get('Thumb',  0.0))
         req.index  = _to_eci('Index',  deg_dict.get('Index',  0.0))
         req.middle = _to_eci('Middle', deg_dict.get('Middle', 0.0))

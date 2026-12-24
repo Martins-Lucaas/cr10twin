@@ -78,6 +78,10 @@ ARM_LIMITS_DEG = {
 # engasgar e mantém o braço colado no cursor.
 MANIP_TRAJ_DURATION_S = 0.10
 
+# Por que os outros comandos não movem o braço enquanto ele segue a câmera.
+CAM_HAS_ARM = ('the camera is moving the arm — turn that off in the camera '
+               'window')
+
 
 # ── Mão COVVI ─────────────────────────────────────────────────────────
 # Faixas de slider da mão, em graus (HAND_JOINTS e a pose POINTING

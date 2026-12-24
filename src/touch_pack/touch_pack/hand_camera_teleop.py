@@ -14,11 +14,8 @@ O consumidor (palpation_gui) converte 0–1 → graus com o seu próprio
 `HAND_LIMITS_DEG` e injeta nos `hand_sliders`, reaproveitando todo o
 caminho existente (escala ECI, speed_factor, debounce, mirror do sim).
 
-O mesmo callback traz `ArmJ6` (chave em `ARM_KEYS`): alvo ABSOLUTO em
-GRAUS para `joint6` do CR10, derivado da PRONAÇÃO/SUPINAÇÃO do punho
-(palma ↔ dorso), a partir do normal da palma nos world-landmarks 3D.
-Ver `wrist_pronation_j6_deg`. É a ÚNICA junta do braço que este módulo
-comanda, e a GUI só usa quando a checkbox "→ real" está marcada.
+Para o braço (camera_arm.py) fica em `palm` onde a palma está na imagem e para
+onde ela aponta. Este módulo só mede: quem limita e move é a GUI.
 
 Projeto: sem ROS, sem Tk. `cv2` e `mediapipe` são importados só em
 `start()` — o módulo importa limpo em máquina sem eles, e a GUI degrada
@@ -39,57 +36,40 @@ from typing import Callable
 
 import numpy as np
 
+from .imu_math import exp_rotvec, rot_z
+
 # Nomes das juntas na MESMA ordem/rotulagem que touch_pack.constants.HAND_JOINTS.
 JOINTS = ('Thumb', 'Index', 'Middle', 'Ring', 'Little', 'Rotate')
 
 # ── Parâmetros de mapeamento (calibráveis) ────────────────────────────
-# Ângulos em graus. "Estendido" ≈ ângulo grande na articulação; "fechado"
-# ≈ ângulo pequeno. Os pares (aberto, fechado) definem a reta de
-# normalização — foram ajustados em bancada com webcam frontal e
-# provavelmente precisam de retoque no seu setup (iluminação/lente).
-_PIP_OPEN_DEG, _PIP_CLOSED_DEG = 178.0, 55.0     # dobra média do dedo (PIP)
-_MCP_OPEN_DEG, _MCP_CLOSED_DEG = 165.0, 95.0     # nó do dedo (MCP)
-_THUMB_OPEN_DEG, _THUMB_CLOSED_DEG = 172.0, 108.0  # IP do polegar
-
-# Pesos na combinação PIP+MCP para os 4 dedos longos.
-_W_PIP, _W_MCP = 0.65, 0.35
-# Polegar: metade ângulo do IP, metade "distância do polegar à palma".
-_W_THUMB_ANGLE, _W_THUMB_DIST = 0.5, 0.5
-_THUMB_DIST_OPEN, _THUMB_DIST_CLOSED = 0.95, 0.30   # |tip-indexMCP| / palma
-# Rotate = oposição: distância polegar→MCP do mínimo, normalizada pela palma.
-_ROTATE_DIST_OPEN, _ROTATE_DIST_CLOSED = 0.95, 0.40
+# Ângulos em graus, medidos em 3D (x, y e a profundidade relativa do
+# MediaPipe). No plano da imagem, girar o punho de lado mudava a leitura dos
+# dedos sem eles se mexerem: um punho fechado ia de 0,96 a 0,02. Os pares
+# (aberto, fechado) saíram de uma mão virtual de ângulos conhecidos e foram
+# conferidos em fotos reais.
+_BEND_OPEN_DEG, _BEND_CLOSED_DEG = 30.0, 160.0     # MCP + PIP + DIP somados
+# Polegar: metade dobra (MCP + IP), metade distância da ponta ao MCP do médio,
+# em comprimentos da palma.
+_THUMB_BEND_OPEN_DEG, _THUMB_BEND_CLOSED_DEG = 30.0, 95.0
+_THUMB_DIST_OPEN, _THUMB_DIST_CLOSED = 0.95, 0.35
+# Rotate = oposição: ângulo do polegar em volta do eixo dos dedos. 0° é ao
+# lado da palma, 90° é à frente dela, e mais que isso é cruzado sobre ela.
+_ROTATE_OPEN_DEG, _ROTATE_CLOSED_DEG = 25.0, 100.0
 
 # ── Filtro One-Euro da saída ─────────────────────────────────────────
-# Ajuste "latência mínima": `min_cutoff` alto deixa o filtro quase
-# transparente (só corta o ruído mais rápido); `beta` alto faz a saída
-# colar no movimento. Baixe `min_cutoff`/`beta` se quiser mais firmeza.
-_OE_MIN_CUTOFF = 3.5
-_OE_BETA = 0.07
+# `min_cutoff` baixo segura o tremor da mão parada; `beta` alto solta o filtro
+# quando o dedo anda. Os dois valem para sinais de 0 a 1.
+_OE_MIN_CUTOFF = 1.0
+_OE_BETA = 1.0
 _OE_D_CUTOFF = 1.0
-# Taxa de callbacks para a GUI (a GUI ainda tem debounce de 60 ms).
-_EMIT_HZ = 30.0
-# Só reporta se ALGUM dedo mudou mais que isto — evita puro desperdício
-# com a mão totalmente parada; pequeno o bastante para não somar latência.
-_EMIT_DEADBAND = 0.004
-# Idem para joint6 do braço (graus).
-_ARM_DEADBAND_DEG = 0.3
+# Um dedo só manda valor novo se mudou mais que isto (1,8° da mão): mão
+# parada, robô parado.
+_EMIT_DEADBAND = 0.02
 # Quadros consecutivos COM mão antes de começar a comandar — barra o
 # "chute" de uma detecção espúria de 1 quadro.
 _MIN_TRACK_FRAMES = 2
 # Quadros seguidos sem leitura antes de abortar o loop com erro.
 _MAX_READ_FAILS = 30
-
-# ── joint6 do braço ← PRONAÇÃO/SUPINAÇÃO do punho (palma ↔ dorso) ────
-# Do normal da palma nos world-landmarks 3D: palma de frente p/ a câmera
-# → 0°, mão de perfil → ±90°, dorso de frente → ±180° (satura).
-# `_J6_PRON_RANGE_DEG` é a pronação (±) que satura o meio-span de joint6.
-# Inverta `_J6_SIGN` se girar num sentido mover a junta no outro.
-_J6_CENTER_DEG, _J6_SPAN_DEG, _J6_SIGN = 0.0, 180.0, +1.0
-_J6_PRON_RANGE_DEG = 90.0
-# Filtro de joint6: um pouco mais firme (o braço amplifica ruído).
-_ARM_OE_MIN_CUTOFF, _ARM_OE_BETA = 2.5, 0.05
-# Chave da junta de braço no dict passado a on_curl.
-ARM_KEYS = ('ArmJ6',)
 
 # Índices dos 21 landmarks do MediaPipe Hands.
 _WRIST = 0
@@ -101,7 +81,8 @@ _FINGER_LM = {
     'Ring':  (13, 14, 15, 16),
     'Little': (17, 18, 19, 20),
 }
-_INDEX_MCP, _PINKY_MCP = 5, 17
+_INDEX_MCP, _MIDDLE_MCP, _PINKY_MCP = 5, 9, 17
+_PALM = (_WRIST, 5, 9, 13, 17)
 
 
 class CameraUnavailable(RuntimeError):
@@ -109,7 +90,7 @@ class CameraUnavailable(RuntimeError):
 
 
 def _angle_deg(a: np.ndarray, b: np.ndarray, c: np.ndarray) -> float:
-    """Ângulo ABC (no vértice B), em graus, no plano da imagem."""
+    """Ângulo ABC (no vértice B), em graus."""
     v1, v2 = a - b, c - b
     n1, n2 = np.linalg.norm(v1), np.linalg.norm(v2)
     if n1 < 1e-6 or n2 < 1e-6:
@@ -156,60 +137,65 @@ class _OneEuro:
         return x_hat
 
 
+def _bend_deg(pts: np.ndarray, chain: tuple[int, ...]) -> float:
+    """Dobra total de uma cadeia de landmarks (0° = reta)."""
+    return sum(180.0 - _angle_deg(pts[a], pts[b], pts[c])
+               for a, b, c in zip(chain, chain[1:], chain[2:]))
+
+
+def _palm_axes(pts: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Eixos unitários da palma: dos dedos, do lado do indicador, e a normal."""
+    dedos = pts[_MIDDLE_MCP] - pts[_WRIST]
+    dedos = dedos / (np.linalg.norm(dedos) or 1.0)
+    lado = pts[_INDEX_MCP] - pts[_PINKY_MCP]
+    lado = lado - dedos * (lado @ dedos)
+    lado = lado / (np.linalg.norm(lado) or 1.0)
+    return dedos, lado, np.cross(dedos, lado)
+
+
 def curls_from_landmarks(pts: np.ndarray) -> dict[str, float]:
-    """`pts`: array (21, 2) com os landmarks já em pixels (x, y).
+    """`pts`: array (21, 3) com os landmarks em pixels (x, y e profundidade).
     Devolve a flexão 0–1 de cada uma das 6 juntas primárias.
 
     Função PURA — testada sem cv2/mediapipe (ver test_hand_camera_teleop).
     """
-    palm_w = float(np.linalg.norm(pts[_INDEX_MCP] - pts[_PINKY_MCP])) or 1.0
+    out = {name: _lerp01(_bend_deg(pts, (_WRIST, *chain)),
+                         _BEND_OPEN_DEG, _BEND_CLOSED_DEG)
+           for name, chain in _FINGER_LM.items()}
 
-    out: dict[str, float] = {}
+    palma = float(np.linalg.norm(pts[_MIDDLE_MCP] - pts[_WRIST])) or 1.0
+    dist = float(np.linalg.norm(pts[_THUMB_TIP] - pts[_MIDDLE_MCP])) / palma
+    dobra = _bend_deg(pts, (_THUMB_CMC, _THUMB_MCP, _THUMB_IP, _THUMB_TIP))
+    out['Thumb'] = 0.5 * (
+        _lerp01(dobra, _THUMB_BEND_OPEN_DEG, _THUMB_BEND_CLOSED_DEG)
+        + _lerp01(dist, _THUMB_DIST_OPEN, _THUMB_DIST_CLOSED))
 
-    for name, (mcp, pip, dip, tip) in _FINGER_LM.items():
-        pip_ang = _angle_deg(pts[mcp], pts[pip], pts[tip])
-        mcp_ang = _angle_deg(pts[_WRIST], pts[mcp], pts[pip])
-        curl = (_W_PIP * _lerp01(pip_ang, _PIP_OPEN_DEG, _PIP_CLOSED_DEG)
-                + _W_MCP * _lerp01(mcp_ang, _MCP_OPEN_DEG, _MCP_CLOSED_DEG))
-        out[name] = max(0.0, min(1.0, curl))
-
-    # Polegar: ângulo do IP + quão perto a ponta está do MCP do indicador.
-    ip_ang = _angle_deg(pts[_THUMB_MCP], pts[_THUMB_IP], pts[_THUMB_TIP])
-    thumb_ang01 = _lerp01(ip_ang, _THUMB_OPEN_DEG, _THUMB_CLOSED_DEG)
-    d_tip_index = np.linalg.norm(pts[_THUMB_TIP] - pts[_INDEX_MCP]) / palm_w
-    thumb_dist01 = _lerp01(float(d_tip_index),
-                           _THUMB_DIST_OPEN, _THUMB_DIST_CLOSED)
-    out['Thumb'] = max(0.0, min(
-        1.0, _W_THUMB_ANGLE * thumb_ang01 + _W_THUMB_DIST * thumb_dist01))
-
-    # Rotate = oposição: ponta do polegar aproximando-se do lado do mínimo.
-    d_thumb_pinky = np.linalg.norm(pts[_THUMB_TIP] - pts[_PINKY_MCP]) / palm_w
-    out['Rotate'] = _lerp01(float(d_thumb_pinky),
-                            _ROTATE_DIST_OPEN, _ROTATE_DIST_CLOSED)
-
+    _dedos, lado, frente = _palm_axes(pts)
+    polegar = pts[_THUMB_IP] - pts[_THUMB_CMC]
+    out['Rotate'] = _lerp01(
+        math.degrees(math.atan2(abs(polegar @ frente), polegar @ lado)),
+        _ROTATE_OPEN_DEG, _ROTATE_CLOSED_DEG)
     return out
 
 
-def wrist_pronation_j6_deg(wpts: np.ndarray) -> float:
-    """Pronação/supinação do punho (palma ↔ dorso) → alvo ABSOLUTO em
-    GRAUS para joint6.
+def palm_angles_deg(pts: np.ndarray) -> tuple[float, float, float]:
+    """Para onde a mão aponta, em graus: quanto os dedos tombam para a câmera,
+    quanto tombam para a direita (0 e 0 = mão em pé), e o giro da palma em
+    volta deles, pela regra da mão direita com o polegar dela na ponta dos
+    dedos: o sentido de joint6.
 
-    `wpts`: world-landmarks 3D (21, 3) em metros — eixos alinhados à
-    imagem: x→direita, y→baixo, z→câmera (`multi_hand_world_landmarks`).
-
-    palma de frente p/ a câmera → 0°; mão de perfil → ±90°; dorso de
-    frente → ±180° (saturado por `_J6_PRON_RANGE_DEG`). Assume UMA mão
-    consistente — troque `_J6_SIGN` se usar a outra. Função PURA.
+    Do giro só a DIFERENÇA entre duas leituras serve: o zero muda 180° da mão
+    direita para a esquerda. Função PURA.
     """
-    n = np.cross(wpts[_INDEX_MCP] - wpts[_WRIST],
-                 wpts[_PINKY_MCP] - wpts[_WRIST])
-    nn = float(np.linalg.norm(n))
-    if nn < 1e-9:
-        return _J6_CENTER_DEG
-    n = n / nn                                   # normal da palma (→câmera se palma)
-    phi = float(np.degrees(np.arctan2(n[0], n[2])))
-    phi = max(-_J6_PRON_RANGE_DEG, min(_J6_PRON_RANGE_DEG, phi))
-    return _J6_CENTER_DEG + _J6_SIGN * (phi / _J6_PRON_RANGE_DEG) * (_J6_SPAN_DEG * 0.5)
+    # Imagem espelhada → operador: direita dele, para a câmera, para cima.
+    p = pts[:, [0, 2, 1]] * (1.0, -1.0, -1.0)
+    dedos, _lado, frente = _palm_axes(p)
+    tomba = (math.degrees(math.atan2(math.hypot(*dedos[:2]), dedos[2]))
+             / (math.hypot(*dedos[:2]) or 1.0))
+    camera = np.array([0.0, 1.0, 0.0])
+    giro = math.degrees(math.atan2(frente @ np.cross(dedos, camera),
+                                   frente @ camera))
+    return tomba * dedos[1], tomba * dedos[0], giro
 
 
 class HandCameraTeleop:
@@ -221,8 +207,8 @@ class HandCameraTeleop:
         ...
         cam.stop()           # idempotente; libera cap + fecha janela
 
-    `on_curl` recebe `dict[str, float]` (chaves de JOINTS, mais `ArmJ6`)
-    e é chamado da thread da câmera — o consumidor marshaliza para a GUI.
+    `on_curl` recebe `dict[str, float]` (chaves de JOINTS) e é chamado da
+    thread da câmera — o consumidor marshaliza para a GUI.
     Se o loop morrer sozinho (câmera desconectada), `self.error` vira uma
     string e o consumidor deve chamar `stop()` no seu próximo poll.
     """
@@ -242,14 +228,17 @@ class HandCameraTeleop:
         self._cv2 = None
         self._mp = None
         self._oe: dict[str, _OneEuro] | None = None
-        self._oe_arm: dict[str, _OneEuro] | None = None
-        self._last_emit = 0.0
         self._last_emitted: dict[str, float] | None = None
         self._track_frames = 0
         self._last_ts: float | None = None
         self._latest_frame: np.ndarray | None = None
         self._frame_lock = threading.Lock()
         self.error: str | None = None
+        # A palma: (x, y, *palm_angles_deg, instante). x e y partem do centro
+        # do vídeo, em alturas de imagem, para a direita e para cima.
+        self.palm: tuple[float, ...] | None = None
+        # O que desenhar sobre o vídeo quando o braço segue a mão (_draw_box).
+        self.box: dict | None = None
 
     # ── ciclo de vida ────────────────────────────────────────────────
     def start(self) -> None:
@@ -281,13 +270,12 @@ class HandCameraTeleop:
         self._cap = cap
 
         self._hands = mp.solutions.hands.Hands(
-            static_image_mode=False, max_num_hands=1, model_complexity=0,
+            static_image_mode=False, max_num_hands=1, model_complexity=1,
             min_detection_confidence=0.6, min_tracking_confidence=0.5)
 
         self._stop.clear()
         self.error = None
         self._oe = None
-        self._oe_arm = None
         self._last_emitted = None
         self._track_frames = 0
         self._last_ts = None
@@ -335,17 +323,13 @@ class HandCameraTeleop:
                 if res.multi_hand_landmarks:
                     lm = res.multi_hand_landmarks[0]
                     h, w = frame.shape[:2]
-                    pts = np.array([[p.x * w, p.y * h] for p in lm.landmark],
-                                   dtype=np.float64)
+                    pts = np.array(
+                        [[p.x * w, p.y * h, p.z * w] for p in lm.landmark],
+                        dtype=np.float64)
                     curls = self._smooth(curls_from_landmarks(pts), dt)
-
-                    if res.multi_hand_world_landmarks:
-                        wpts = np.array(
-                            [[p.x, p.y, p.z] for p in
-                             res.multi_hand_world_landmarks[0].landmark],
-                            dtype=np.float64)
-                        curls.update(self._smooth_arm(
-                            {'ArmJ6': wrist_pronation_j6_deg(wpts)}, dt))
+                    x, y = pts[_PALM, :2].mean(axis=0)
+                    self.palm = ((x - w / 2) / h, (h / 2 - y) / h,
+                                 *palm_angles_deg(pts), now)
 
                     self._track_frames += 1
                     if self._track_frames >= _MIN_TRACK_FRAMES:
@@ -358,10 +342,11 @@ class HandCameraTeleop:
                     # filtros para a re-aquisição entrar suave, sem tranco.
                     self._track_frames = 0
                     self._oe = None
-                    self._oe_arm = None
+                    self.palm = None
 
                 if self._show_window:
                     self._draw_overlay(frame, curls)
+                    self._draw_box(frame)
                     with self._frame_lock:
                         self._latest_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         except Exception as exc:                          # pragma: no cover
@@ -380,32 +365,16 @@ class HandCameraTeleop:
         return {k: max(0.0, min(1.0, self._oe[k](v, dt)))
                 for k, v in curls.items()}
 
-    def _smooth_arm(self, axes: dict[str, float], dt: float) -> dict[str, float]:
-        """Filtro leve de joint6 (graus, sem clamp aqui)."""
-        if self._oe_arm is None:
-            self._oe_arm = {
-                k: _OneEuro(v, min_cutoff=_ARM_OE_MIN_CUTOFF,
-                            beta=_ARM_OE_BETA, d_cutoff=_OE_D_CUTOFF)
-                for k, v in axes.items()}
-            return dict(axes)
-        return {k: self._oe_arm[k](v, dt) for k, v in axes.items()}
-
-    def _maybe_emit(self, payload: dict[str, float]) -> None:
-        now = time.monotonic()
-        if (now - self._last_emit) < (1.0 / _EMIT_HZ):
-            return
+    def _maybe_emit(self, curls: dict[str, float]) -> None:
         prev = self._last_emitted
         if prev is not None:
-            still_fingers = max(abs(payload[k] - prev[k])
-                                for k in JOINTS) < _EMIT_DEADBAND
-            still_arm = all(abs(payload.get(k, 0.0) - prev.get(k, 0.0))
-                            < _ARM_DEADBAND_DEG for k in ARM_KEYS)
-            if still_fingers and still_arm:
+            curls = {k: v if abs(v - prev[k]) > _EMIT_DEADBAND else prev[k]
+                     for k, v in curls.items()}
+            if curls == prev:
                 return
-        self._last_emit = now
-        self._last_emitted = dict(payload)
+        self._last_emitted = curls
         try:
-            self._on_curl(payload)
+            self._on_curl(dict(curls))
         except Exception as exc:                          # pragma: no cover
             self._warn(f'callback on_curl falhou: {exc}')
 
@@ -428,15 +397,42 @@ class HandCameraTeleop:
             v = curls.get(name, 0.0)
             cv2.putText(frame, f'{name:<7}', (12, y),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
-            cv2.rectangle(frame, (90, y - 12), (290, y), (60, 60, 60), 1)
-            cv2.rectangle(frame, (90, y - 12), (90 + int(200 * v), y),
+            cv2.rectangle(frame, (76, y - 12), (176, y), (60, 60, 60), 1)
+            cv2.rectangle(frame, (76, y - 12), (76 + int(100 * v), y),
                           (0, 180, 255), -1)
-        y += 26
-        j6 = curls.get('ArmJ6')
-        cv2.putText(frame,
-                    'joint6  (no 3d)' if j6 is None
-                    else f'joint6  {j6:+6.1f}deg',
-                    (12, y), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 220, 220), 1)
+
+    def _draw_box(self, frame) -> None:
+        """A caixa do braço: o círculo é onde ele está, e o ponto é a palma do
+        operador. No canto, para onde a mão do robô aponta."""
+        box = self.box
+        if box is None:
+            return
+        cv2 = self._cv2
+        h, w = frame.shape[:2]
+        meia = box['half'] * h
+        cor = (80, 200, 60) if box['following'] else (0, 170, 255)
+        cv2.rectangle(frame, (int(w / 2 - meia), int(h / 2 - meia)),
+                      (int(w / 2 + meia), int(h / 2 + meia)), cor, 2)
+        c = (int(w / 2 + box['x'] * meia), int(h / 2 - box['y'] * meia))
+        raio = int(box['pick'] * meia)
+        cv2.circle(frame, c, raio, cor, 2)
+        # O arco se fecha enquanto a palma espera em cima do círculo.
+        cv2.ellipse(frame, c, (raio, raio), -90, 0, 360 * box['hold'], cor, 7)
+        palm = self.palm
+        if palm is not None:
+            cv2.circle(frame, (int(w / 2 + palm[0] * h),
+                               int(h / 2 - palm[1] * h)), 8, (255, 0, 255), -1)
+        # A mão do robô vista como a do operador: direita, para a câmera, cima.
+        frente, lado, giro = box['angles']
+        mao = np.array([[-.3, 0, 0], [-.4, 0, 1], [.4, 0, 1], [.3, 0, 0]]) @ (
+            exp_rotvec(np.radians([-frente, lado, 0.0])) @ rot_z(giro)).T
+        # A ponta que vem para a câmera cresce, a que vai para trás encolhe.
+        mao = mao[:, [0, 2]] * (1, -1) * (1.0 + 0.6 * mao[:, 1:2])
+        mao = np.int32(mao * 70 + (90, h - 50))
+        cv2.fillPoly(frame, [mao], cor)
+        cv2.circle(frame, (90, h - 50), 12, cor, -1)
+        cv2.putText(frame, 'robot hand', (48, h - 16),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
 
     def _release(self) -> None:
         if self._hands is not None:

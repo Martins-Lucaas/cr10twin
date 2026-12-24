@@ -275,7 +275,7 @@ def test_stop_cala_quem_manda_pontos_sem_parar(tela):
         abort_drag=lambda: g._manip_on_drag_change(False))
     g._set_sliders(_com_j1(95.0))
     g._cam_mirror_var = tk.BooleanVar(g.root, value=True)
-    g._cam_arm_gate, g._mirror_following = None, False
+    g._mirror_following = False
     g._mirror_movj_debounced = movj.append
     g._publish_arm_q(np.radians(_com_j1(95.0)), 0.1)
     g._on_stop_palpation()

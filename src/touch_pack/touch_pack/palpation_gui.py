@@ -178,7 +178,7 @@ from .gui_imu import IMUMixin
 from .gui_constants import (
     MATRIX_STEP_DEFAULT, MATRIX_N_DEFAULT, MATRIX_SHAPES,
     MATRIX_SIZING_MODES, MATRIX_SIZE_DEFAULT, MATRIX_PATH_ORDERS,
-    ARM_LIMITS_DEG, HAND_LIMITS_DEG,
+    ARM_LIMITS_DEG, CAM_HAS_ARM, HAND_LIMITS_DEG,
     ROBOT_CONFIG_DEFAULTS,
     SPEED_FACTOR_MIN, SPEED_FACTOR_MAX, SPEED_FACTOR_DEFAULT, SPEED_PRESETS,
     COVVI_GRIPS,
@@ -575,13 +575,10 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
         self._cam_teleop_after: str | None = None
         self._cam_win: tk.Toplevel | None = None
         self._cam_preview_after: str | None = None
-        # Checkbox "→ real" do cabeçalho: a câmera sempre move o sim (dedos
-        # + joint6); marcada, também vai pro hardware — mão COVVI real e
-        # joint6 no braço real (se em MIRROR). Criada em _build_header.
+        # Checkbox "→ real" do cabeçalho: a câmera sempre move o sim; marcada,
+        # também o hardware — a mão COVVI e, com o braço na câmera e em
+        # MIRROR, o CR10. Criada em _build_header.
         self._cam_mirror_var: tk.BooleanVar | None = None
-        # (mirror_bool, pose) da última trajetória de joint6 da câmera —
-        # `_cb_arm_trajectory` usa para não espelhar quando mirror_bool é False.
-        self._cam_arm_gate: tuple[bool, tuple] | None = None
         self._camera_index = int(
             self.declare_parameter('camera_index', 0).value or 0)
         # Versão B: mirror real→sim da mão (telemetria DigitPosnAll)
@@ -1111,10 +1108,9 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
             conn, '📷', 'CAM OFF', self._toggle_camera_control,
             bg=BTN_NEUTRAL, fg=TEXT, font=FONT_SMALL, padx=10, pady=5)
         self._cam_btn.pack(side='left', padx=(6, 0))
-        # Ligar a câmera já move o SIM (dedos da mão + joint6). Esta
-        # checkbox só libera o HARDWARE: mão COVVI real (precisa do ECI) e,
-        # se o robô estiver em MIRROR, joint6 no braço real. Desmarcada:
-        # câmera fica só na simulação.
+        # Ligar a câmera já move os dedos do SIM. Esta checkbox só libera o
+        # HARDWARE: a mão COVVI real (precisa do ECI) e, se o robô estiver em
+        # MIRROR e o braço ligado na janela da câmera, o CR10.
         self._cam_mirror_var = tk.BooleanVar(value=False)
         self._cam_mirror_chk = tk.Checkbutton(
             conn, text='→ real', variable=self._cam_mirror_var,
@@ -1123,11 +1119,10 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
             relief='flat', bd=0, highlightthickness=0, cursor='hand2')
         self._cam_mirror_chk.pack(side='left', padx=(6, 0))
         _Tooltip(self._cam_mirror_chk,
-                 'Turning the camera ON already moves the SIMULATION (hand '
-                 'fingers + joint6). This box only sends it to the REAL '
-                 'hardware: the COVVI hand mimics the fingers (needs ECI ON) '
-                 'and, when the robot is in MIRROR mode, joint6 moves the '
-                 'real arm. Unchecked: simulation only.')
+                 'The camera always moves the SIMULATION. This box also sends '
+                 'it to the REAL hardware: the COVVI hand copies your fingers '
+                 '(needs ECI ON) and, in MIRROR mode, the CR10 follows your '
+                 'hand once "Move the arm" is ON in the camera window.')
         if self._end_effector == 'hand':
             _sep()
 
@@ -2347,6 +2342,10 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
             _phase = self._latest_phase
         if _phase not in ('IDLE', 'DONE', 'ABORTED'):
             return
+        # Quem segue a câmera vai por ServoJ, sem a rampa de um MovJ.
+        if self._cam_arm is not None:
+            self._set_status(f'Arm not moved: {CAM_HAS_ARM}.', WARN)
+            return
         with self._suppress():
             positions_deg: list[float] = []
             for j in ARM_JOINTS:
@@ -2396,18 +2395,13 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
         """Captura trajetórias publicadas em /cr10_group_controller/joint_trajectory."""
         if self._robot_mode != 'MIRROR':
             return
-        # joint6 da teleop por câmera só espelha no braço real com a checkbox
-        # "→ real" marcada. Identifica a trajetória da câmera pela pose (igual
-        # à última que ela publicou) — jog manual/arrasto passam normalmente.
+        # Com o braço na câmera, quem o leva é o ServoJ do _mirror_poll_loop.
+        if self._cam_arm is not None:
+            return
         # `points` vem dos stubs do ROS como Sequence|Set — indexar um Set
         # não existe para o checker, e em runtime é sempre lista. A cópia
         # local é a lista de verdade, usada por todo o resto do callback.
         pontos = list(msg.points)
-        gate = self._cam_arm_gate
-        if gate is not None and not gate[0] and pontos:
-            q = list(pontos[-1].positions)[:6]
-            if len(q) == 6 and gate[1] == tuple(round(float(x), 4) for x in q):
-                return
         # Drag teach ativo → motores liberados, não enviar comandos de posição.
         if self._drag_enabled:
             return
@@ -4056,6 +4050,7 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
             self._imu_stop_tracking(None)
         if self._manip_active:
             self._manip_cancel_drag()
+        self._cam_arm = None
         if self._cam_mirror_var is not None:
             self._cam_mirror_var.set(False)
         # Antes do Stop(): o que ainda não saiu não pode sair depois dele.
@@ -4088,6 +4083,8 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
         if self._starting_palpation or (time.time() - self._start_published_t
                                         < START_REPUBLISH_LOCKOUT_S):
             return 'palpation starting'
+        if self._cam_arm is not None:
+            return CAM_HAS_ARM
         return ''
 
     def _on_start(self):

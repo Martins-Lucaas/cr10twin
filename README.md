@@ -276,7 +276,7 @@ Each package documents how to run it in its own README.
 | **Mirroring latency measurement** — cross-correlates the simulated and physical joint series | `latency_probe` |
 | **Run analysis** — aggregates `sensors/Data/*__summary.json` and classifies each run (`BOM`/`STALL`/`QUIQUE`/`MARGINAL`) | `scripts/analyze_force_runs.py` |
 | **TCP calibration** — 4-point pivot, least-squares, pushed to the controller as `Tool(1)` | `tcp_calib` (Manual Control tab) |
-| **Camera hand control** — MediaPipe tracks your hand and drives the COVVI sliders (sim, and the real hand with ECI ON) | `hand_camera_teleop` (`CAM` button) |
+| **Camera hand control** — MediaPipe tracks your hand and drives the COVVI fingers and, if you turn it on, the arm inside a small box (sim, and the hardware with **→ real**) | `hand_camera_teleop` (`CAM` button) |
 | **IMU tab** — in `hand` mode the first tab shows the WBAN IMUs, with AG/MAG calibration and recording | `gui_imu`, `imu_node`, `imu_recorder` |
 | **Hand latency measurement** — same cross-correlation, on the COVVI joints | `hand_latency_probe` |
 
