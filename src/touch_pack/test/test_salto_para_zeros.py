@@ -126,6 +126,7 @@ def _gui(robo=None, **campos):
     g._latest_joint_rad = list(HOME)
     g._mirror_last_target, g._last_robot_cmd_t = None, 0.0
     g._drag_enabled, g._exec_movement_id = False, None
+    g._manip_active, g._cam_mirror_var = False, None
     g._exec_stop, g._exec_thread = threading.Event(), None
     g._mirror_follow_until = 0.0
     g._starting_palpation = g._prehoming = g._estop_latched = False

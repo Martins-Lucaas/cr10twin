@@ -69,12 +69,15 @@ class _Host(ManualExtrasMixin):
         self.publicou = 0
         self.arm_sliders = {j: tk.DoubleVar(value=v)
                             for j, v in zip(ARM_JOINTS, Q_INICIAL_DEG)}
-        self._build_manual_extras(raiz)
+        self._build_cart_jog_card(raiz)
+        self._build_brake_card(raiz)
 
     def _card(self, parent, _title, *, expand=True):
         f = tk.Frame(parent)
         f.pack(fill='x')
         return f
+
+    _collapsible = _card
 
     def _set_status(self, txt, color=''):
         self.status.append((txt, color))
@@ -91,7 +94,7 @@ class _Host(ManualExtrasMixin):
     def _publish_arm_from_sliders(self):
         self.publicou += 1
 
-    def _manip_gate_reason(self):
+    def _arm_block_reason(self):
         return self.gate
 
     def _manip_T_end(self):

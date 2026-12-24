@@ -154,16 +154,24 @@ A notebook with 6 tabs: **Palpation** (`Palpação`) · **Manual Control** (`Con
 - Parameters persist between sessions (including the selected mode).
 
 ### Manual Control tab
-- 6 CR10 arm sliders + (in `hand` mode) 6 COVVI hand sliders.
-- Open / Point / Close presets · SpeedFactor (%) · trajectory duration.
-- Home button and custom-Home saving · load-cell mini panel.
-- **Cartesian jog** — X/Y/Z ± with a fixed step (0.1 / 1 / 10 mm) in the
-  **Tool** or **Base** frame. The sliders move joints; approaching a phantom
+- **The sliders show where the arm is**: the real arm in MIRROR, the simulated
+  one otherwise. While a command from the GUI is on its way they show its
+  target, so quick jog clicks add up. The jog, **TCP ⊥ Table** and **Save this
+  pose as Home** all start from them.
+- **Joints** — for each joint, − / + (0.1 / 1 / 5°), a slider that sends one
+  command when you release it, and an angle field that sends on Enter.
+- **Go Home** · **TCP ⊥ Table** · the two **Save … as Home** buttons, which ask
+  for a second click because every Start leaves from that pose.
+- **Speed** (SpeedFactor %) · load-cell mini panel · in `hand` mode, 6 COVVI
+  hand sliders and the Open / Point / Close presets.
+- **Move the tip** (Cartesian jog) — X/Y/Z ± with a fixed step (0.1 / 1 / 10 mm)
+  in the **Tool** or **Base** frame, with the measured tip position next to it.
+  The sliders move joints; approaching a phantom
   wants "descend 0.1 mm along the tip axis", which is what this does. The
   wrist holds the current TCP attitude (the point moves, the pose does not),
   and a step that would cross a joint limit is refused whole rather than
   published clipped. It goes out on the same JTC path as the 3D drag, so it
-  works identically in SIM_ONLY and, in MIRROR, reaches the arm as `MovJ`.
+  works identically in SIM_ONLY and, in MIRROR, reaches the arm as `MovL`.
 - **TCP calibration** (4-point pivot) and **per-joint brakes** — see below.
 
 #### TCP calibration — 4-point pivot
@@ -215,7 +223,8 @@ own weight.
 ### Poses & Motions tab
 - **Capture a pose** from the real robot (feedback port) or from Gazebo (`/joint_states`).
 - **Drag Teach**: releases the real arm (`DragTeachSwitch`); Gazebo mirrors the manual motion at 33 Hz; drag is detected automatically from joint movement.
-- **Motions**: sequences of N poses + a velocity → interpolated in Gazebo and paced as `MovJ` on the real arm (MIRROR). A Motion and a palpation never run together: **Run** and **Loop** are refused from the moment **Start** is pressed until the run ends (and under E-STOP), and **Start** is refused until the Motion ends and the arm has stopped. **Stop Palpation** ends a Motion too.
+- **Motions**: sequences of N poses + a velocity → interpolated in Gazebo and paced as `MovJ` on the real arm (MIRROR). A Motion and a palpation never run together: **Run** and **Loop** are refused from the moment **Start** is pressed until the run ends (and under E-STOP), and **Start** is refused until the Motion ends and the arm has stopped. **■ Stop** ends a Motion too.
+- **▶ Go to pose** takes the arm straight to the selected pose (one `MovJ` in MIRROR).
 - **Record drag as a Motion**: with the arm released by Drag Teach, press
   Record and move it by hand — every pose that moves a joint by ≥2° is kept as
   a waypoint (sampled at 5 Hz, capped at 300 waypoints), and on Stop they
@@ -299,7 +308,8 @@ Same gates as the joint jog: the drag is blocked during palpation (the explorer 
 **Frame budget.** The meshes are read and prepared once, in a background thread (≈1 s), while the skeleton stands in. On the GPU backend the exact mesh holds **~13 ms/frame** in both end-effector modes, so the drag runs at the full 33 Hz with nothing simplified. On the CPU backend two levels of detail are kept — the full budget when the view is still, a coarser one while you drag or orbit. Either way the IK and the JTC publish always run at 33 Hz regardless of what the picture costs: if a frame overruns, the renderer drops frames instead of slowing the arm.
 
 ### Header
-- Hand and CR10 arm IPs + Connect/Disconnect · SIM_ONLY ↔ MIRROR dropdown · ECI ON/OFF · PWR ON/OFF · **CAM ON/OFF** · E-STOP.
+- Hand and CR10 arm IPs + Connect/Disconnect · SIM_ONLY ↔ MIRROR dropdown, with a label saying whether commands move the **real arm** or only the simulation · ECI ON/OFF · PWR ON/OFF · **CAM ON/OFF** · E-STOP.
+- **■ Stop** (or **Esc**), in every tab, stops whatever is moving the arm without disabling it: jog, Home, Motion, IMU tracking, 3D drag, camera (its **→ real** box is unchecked) and palpation. During a palpation the arm then backs off and returns home, as with **Stop Palpation**.
 
 #### Camera hand control (`CAM`)
 Vision-based teleoperation of the COVVI hand. Toggling **CAM ON** (only in `hand` mode) opens the default USB camera (`camera_index`, default `0`), tracks one hand with **MediaPipe Hands** and maps per-finger flexion onto the 6 COVVI hand sliders in real time — so it drives the sim, and the real hand too when **ECI** is ON. A separate OpenCV window shows the tracked landmarks and the flexion bars; press `ESC` on it, toggle **CAM OFF**, or close the GUI to release the camera.

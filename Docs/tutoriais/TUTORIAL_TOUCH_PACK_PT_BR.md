@@ -187,6 +187,7 @@ O rastreamento depende de iluminação, posição, calibração e versão das bi
 
 ### 8.1 Barra superior
 
+- **Stop (Esc):** em qualquer aba, para o que estiver movendo o braço, sem desabilitá-lo. Durante uma palpação, o braço então recua e volta à home.
 - **E-STOP:** parada de emergência disponibilizada pela interface; mantenha também acesso à parada física.
 - **CR10 ROBOT:** IP do controlador, conexão e seleção/indicação de modo simulado ou espelhado.
 - **COVVI HAND** em modo mão: IP, **Connect**, **ECI**, **PWR**, **CAM** e a opção **→ real**. A conexão e o acionamento da mão dependem do driver e do hardware, não apenas de abrir o Gazebo.
@@ -219,9 +220,9 @@ Em **Advanced**, ajuste limite e velocidade de descida, tolerância e janela de 
 ![Controle manual ao lado do Gazebo](../../images/gui/touch_pack_gui_manual_gazebo.png)
 *Figura 8 — Controles articulares e Gazebo lado a lado.*
 
-Os seis controles CR10 comandam juntas. **Speed %** e duração ajustam a movimentação; **Home** e **Save Home** usam/gravam uma posição inicial. **Capture from Robot** usa a posição física quando disponível; **TCP ⊥ Table** auxilia na orientação. Em modo mão aparecem os controles dos dedos, presets **Open**, **Point**, **Close**, e **COVVI Grips / Apply**. Comece com passos pequenos.
+Os seis controles CR10 comandam juntas: **− / +** anda um passo fixo, o slider envia um só comando ao ser solto e o campo de ângulo vale com **Enter**. Com o braço parado, os sliders mostram onde ele está (o real em `MIRROR`, senão o simulado). **Speed** ajusta a velocidade e **Go Home** leva à posição inicial. **Save this pose as Home** e **Save the real arm pose as Home** substituem essa posição, da qual toda palpação parte, e por isso pedem um segundo clique; **TCP ⊥ Table** auxilia na orientação. Em modo mão aparecem os controles dos dedos, presets **Open**, **Point**, **Close**, e **COVVI Grips / Apply**. Comece com passos pequenos.
 
-O **Cartesian jog** move `X/Y/Z ±` em passos de 0,1, 1 ou 10 mm no referencial **Base** ou **Tool**. A mesma seta pode apontar em direções físicas diferentes conforme o referencial e a orientação da ferramenta. Em `mirror`, comandos podem chegar ao braço real. O painel também pode apresentar leitura da célula e mapa tátil.
+**Move the tip** move `X/Y/Z ±` em passos de 0,1, 1 ou 10 mm no referencial **Base** ou **Tool**. A mesma seta pode apontar em direções físicas diferentes conforme o referencial e a orientação da ferramenta. Em `mirror`, comandos podem chegar ao braço real. O painel também pode apresentar leitura da célula e mapa tátil.
 
 **TCP calibration** usa quatro capturas tocando o mesmo ponto físico em quatro orientações diferentes. Uma solução inválida é recusada; reinicie a GUI após salvar para aplicar. Refaça a verificação após mudar a ferramenta. Os **Joint brakes** só devem ser operados com o braço desabilitado e sustentado; soltar o freio pode causar queda.
 
@@ -234,7 +235,7 @@ Em modo TouchTool, **6 Axes** mostra `Fx/Fy/Fz` em N e `Mx/My/Mz` em N·m, estad
 ![Poses e movimentos](../../images/gui/gui_poses_en.png)
 *Figura 9 — Captura de poses e montagem de uma sequência.*
 
-Capture pose de **Robot** ou **Sim**, nomeie, renomeie ou exclua. Em **Motions**, crie uma sequência, escolha poses, velocidade e duração; use **Run**, **Loop** ou **Stop**. **Drag Teach** libera o braço para ensino manual quando a configuração real permite; use as instruções do controlador e mantenha o braço sustentado. A gravação converte o percurso em pontos intermediários: a reprodução interpola entre eles e não garante repetir exatamente a curva desenhada. Poses e movimentos ficam em `~/.config/touch_pack/poses.json`.
+Capture pose de **Robot** ou **Sim**, nomeie, renomeie ou exclua; **Go to pose** leva o braço à pose selecionada. Em **Motions**, crie uma sequência, escolha poses, velocidade e duração; use **Run**, **Loop** ou **Stop**. **Drag Teach** libera o braço para ensino manual quando a configuração real permite; use as instruções do controlador e mantenha o braço sustentado. A gravação converte o percurso em pontos intermediários: a reprodução interpola entre eles e não garante repetir exatamente a curva desenhada. Poses e movimentos ficam em `~/.config/touch_pack/poses.json`.
 
 ### 8.6 Sensors
 

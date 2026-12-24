@@ -171,7 +171,7 @@ from .gui_poses import PosesMixin
 from .gui_robot import RobotMixin, SERVOJ_DEADBAND_RAD  # noqa: F401
 from .gui_hand import HandMixin
 from .gui_manip3d_tab import Manip3DTabMixin
-from .gui_manual_extras import ManualExtrasMixin
+from .gui_manual_extras import ARM_STILL_S, ManualExtrasMixin
 from .gui_trajectory import TrajRecMixin
 from .gui_camera import CameraMixin
 from .gui_imu import IMUMixin
@@ -180,7 +180,7 @@ from .gui_constants import (
     MATRIX_SIZING_MODES, MATRIX_SIZE_DEFAULT, MATRIX_PATH_ORDERS,
     ARM_LIMITS_DEG, HAND_LIMITS_DEG,
     ROBOT_CONFIG_DEFAULTS,
-    SPEED_FACTOR_MIN, SPEED_FACTOR_MAX, SPEED_FACTOR_DEFAULT,
+    SPEED_FACTOR_MIN, SPEED_FACTOR_MAX, SPEED_FACTOR_DEFAULT, SPEED_PRESETS,
     COVVI_GRIPS,
     FORCE_SP_MIN, FORCE_SP_MAX, FORCE_SP_DEFAULT,
 )
@@ -189,7 +189,7 @@ from .ui_helpers import (
     PRIMARY, PRIMARY_HV, OK, WARN, DANGER, BORDER, BTN_NEUTRAL,
     FONT_TITLE, FONT_HEAD, FONT_LBL, FONT_SMALL, FONT_BIG,
     FONT_MONO, FONT_MONO_S,
-    _shade, _Tooltip, _hdr_btn,
+    _shade, _Tooltip, _hdr_btn, confirm_twice, segmented,
 )
 
 # Viewport 3D + IK diferencial (aba "3D Manipulation"). Guardado como os
@@ -895,6 +895,7 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
 
         self.root.after(100, self._refresh_status_panel)
         self.root.after(100, self._refresh_manual_fz)
+        self.root.after(100, self._manual_tick)
         # Abre a serial do STM32 (best-effort) e dispara o loop de redesenho
         # da figura embutida na aba Sensores.
         self._start_touch_source()
@@ -1060,6 +1061,12 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
         estop.pack(side='right')
         self._estop_btn = estop
         self._refresh_estop_button()
+        # Para o que estiver andando (jog, Home, movimento salvo, palpação)
+        # sem desabilitar o braço.
+        _hdr_btn(top, '■', 'Stop  (Esc)', self._on_stop_palpation,
+                 bg=WARN, fg='white', font=FONT_HEAD, padx=20, pady=8
+                 ).pack(side='right', padx=(0, 24))
+        self.root.bind('<Escape>', lambda _e: self._on_stop_palpation())
 
         # Linha 2: barra de conexões ──────────────────────────────────
         mid = tk.Frame(hdr, bg=HEADER)
@@ -1158,6 +1165,9 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
                                    activebackground=PRIMARY,
                                    activeforeground='white')
         mode_menu.pack(side='left')
+        self._arm_target_lbl = tk.Label(conn_rob, text='', bg=HEADER,
+                                        font=FONT_LBL)
+        self._arm_target_lbl.pack(side='left', padx=(10, 0))
 
         # Saúde do link da célula FA7155 — só no modo `touch_tool`
         if self._end_effector == 'touch_tool':
@@ -1845,29 +1855,30 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
                               'increase it for a larger tilt.')
         self._on_align_toggle()
 
-        # Coluna direita: botão de início (fixado no fundo) + feedback FT
-        # O botão é empacotado primeiro com side='bottom' para ficar visível
-        # independente do tamanho da janela; o fb_card preenche o restante.
+        # Coluna direita: botões do run + feedback FT. Em cima e numa linha
+        # só: embaixo, o Start ficava fora da tela em 1920x1080.
         btn_wrap = tk.Frame(col_right, bg=BG)
-        btn_wrap.pack(fill='x', side='bottom', pady=(14, 0))
+        btn_wrap.pack(fill='x', pady=(0, 10))
+        run_row = tk.Frame(btn_wrap, bg=BG)
+        run_row.pack(fill='x')
         self.stop_palp_btn = tk.Button(
-            btn_wrap, text='■  Stop Palpation',
+            run_row, text='■  Stop Palpation',
             command=self._on_stop_palpation, bg=WARN, fg='white',
             activebackground=_shade(WARN, -0.1), activeforeground='white',
-            font=FONT_HEAD, relief='flat', bd=0, padx=18, pady=10,
+            font=FONT_HEAD, relief='flat', bd=0, padx=18, pady=12,
             cursor='hand2')
-        self.stop_palp_btn.pack(fill='x', pady=(0, 6))
+        self.stop_palp_btn.pack(side='right')
         # ⏸/▶ — pausa segura: o explorer congela a posição atual e, em modo
         # MIRROR, o braço real recebe pause()/resume() do driver.
         self.pause_btn = tk.Button(
-            btn_wrap, text='⏸  Pause',
+            run_row, text='⏸  Pause',
             command=self._toggle_pause, bg=BTN_NEUTRAL, fg=TEXT,
             activebackground=_shade(BTN_NEUTRAL, -0.08), activeforeground=TEXT,
-            font=FONT_HEAD, relief='flat', bd=0, padx=18, pady=10,
+            font=FONT_HEAD, relief='flat', bd=0, padx=18, pady=12,
             cursor='hand2')
-        self.pause_btn.pack(fill='x', pady=(0, 6))
+        self.pause_btn.pack(side='right', padx=6)
         self.start_btn = tk.Button(
-            btn_wrap, text=('▶  Start Touch'
+            run_row, text=('▶  Start Touch'
                             if self.mode_var.get() == 'TOUCH'
                             else ('▶  Start Manual'
                                   if self.mode_var.get() == 'MANUAL'
@@ -1876,7 +1887,7 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
             activebackground=PRIMARY_HV, activeforeground='white',
             font=FONT_HEAD, relief='flat', bd=0, padx=18, pady=12,
             cursor='hand2')
-        self.start_btn.pack(fill='x')
+        self.start_btn.pack(side='left', fill='x', expand=True)
 
         # Botão pequeno: grava força + toque sincronizados em CSV
         # Independe de "Iniciar Palpação": amostra a 50 Hz um snapshot único
@@ -2001,22 +2012,31 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
         body = tk.Frame(root, bg=BG)
         body.pack(fill='both', expand=True)
 
-        # Top: controle de velocidade (SpeedFactor %)
-        speed_wrap = tk.Frame(body, bg=BG)
-        speed_wrap.pack(fill='x', pady=(0, 10))
-        speed_inner = self._card(speed_wrap, 'Motion Speed',
-                                 expand=False)
-
+        # Top: velocidade (SpeedFactor %), numa linha.
+        speed = tk.Frame(body, bg=PANEL, highlightthickness=1,
+                         highlightbackground=BORDER)
+        speed.pack(fill='x', pady=(0, 10))
+        speed_lbl = tk.Label(speed, text='Speed  ⓘ', font=FONT_HEAD,
+                             bg=PANEL, fg=TEXT)
+        speed_lbl.pack(side='left', padx=(14, 14), pady=9)
+        _Tooltip(speed_lbl,
+                 'Affects manual jog (MovJ/PTP) and Gazebo duration. '
+                 'Real COVVI hand has a firmware minimum of 15% — '
+                 'values below are clamped to 15. '
+                 'Does NOT affect streaming during palpation (CONTACT/'
+                 'CALIBRATING/SLIDING/RETRACT use ServoJ with their '
+                 'own speed set in the parameters above).')
         self.speed_factor_var = tk.DoubleVar(value=SPEED_FACTOR_DEFAULT)
-        self._param_row(speed_inner, label='Speed', unit='%',
-                        var=self.speed_factor_var,
-                        vmin=SPEED_FACTOR_MIN, vmax=SPEED_FACTOR_MAX, step=1,
-                        hint='Affects manual jog (MovJ/PTP) and Gazebo duration. '
-                             'Real COVVI hand has a firmware minimum of 15% — '
-                             'values below are clamped to 15. '
-                             'Does NOT affect streaming during palpation (CONTACT/'
-                             'CALIBRATING/SLIDING/RETRACT use ServoJ with their '
-                             'own speed set in the parameters above).')
+        segmented(speed, self.speed_factor_var,
+                  [(v, f'{v:g} %') for v in SPEED_PRESETS]).pack(side='left')
+        tk.Spinbox(speed, from_=SPEED_FACTOR_MIN, to=SPEED_FACTOR_MAX,
+                   increment=1, textvariable=self.speed_factor_var, width=6,
+                   font=FONT_MONO, justify='right', relief='flat', bd=0,
+                   highlightthickness=1, highlightbackground=BORDER,
+                   highlightcolor=PRIMARY
+                   ).pack(side='left', padx=(14, 4), ipady=3)
+        tk.Label(speed, text='%', font=FONT_LBL, bg=PANEL, fg=TEXT_MUTED
+                 ).pack(side='left')
         self.speed_factor_var.trace_add(
             'write', lambda *_: self._apply_speed_factor_if_active())
 
@@ -2028,63 +2048,45 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
         col_hand.pack(side='left', fill='both', expand=True, padx=(9, 0))
 
         # BRAÇO CR10
-        card_arm = self._card(col_arm, 'CR10 Arm — joints (degrees)')
-        self.arm_sliders: dict[str, tk.DoubleVar] = {}
-        for j in ARM_JOINTS:
-            lo, hi = ARM_LIMITS_DEG[j]
-            var = tk.DoubleVar(value=self._arm_home_deg[j])
-            self.arm_sliders[j] = var
-            self._joint_row(card_arm, label=j, unit='°',
-                              var=var, vmin=lo, vmax=hi, step=1.0,
-                              on_change=self._publish_arm_from_sliders)
+        def bloco() -> tk.Frame:
+            f = tk.Frame(col_arm, bg=BG)
+            f.pack(fill='x', pady=(0, 10))
+            return f
 
-        btns_arm = tk.Frame(col_arm, bg=BG)
-        btns_arm.pack(fill='x', pady=(10, 0))
-        tk.Button(btns_arm, text='⌂  Home',
-                   command=self._apply_arm_home,
-                   bg=PRIMARY, fg='white',
-                   activebackground=PRIMARY_HV, activeforeground='white',
-                   font=FONT_LBL, relief='flat', bd=0, padx=14, pady=8,
-                   cursor='hand2'
-                   ).pack(side='left', fill='x', expand=True, padx=(0, 4))
-        # ✔ = grava os ângulos atuais como nova Home (persiste em JSON).
-        tk.Button(btns_arm, text='✔  Save Home',
-                   command=self._save_home_pose,
-                   bg=OK, fg='white',
-                   activebackground=_shade(OK, -0.08),
-                   activeforeground='white',
-                   font=FONT_LBL, relief='flat', bd=0, padx=14, pady=8,
-                   cursor='hand2'
-                   ).pack(side='left', fill='x', expand=True, padx=(4, 0))
+        def botao(parent, texto, cor, comando=None, **estilo) -> tk.Button:
+            b = tk.Button(parent, text=texto, command=comando, font=FONT_LBL,
+                          relief='flat', bd=0, padx=14, pady=8,
+                          cursor='hand2',
+                          **{'bg': cor, 'fg': 'white',
+                             'activebackground': _shade(cor, -0.12),
+                             'activeforeground': 'white', **estilo})
+            b.pack(side='left', fill='x', expand=True,
+                   padx=(6 if len(parent.winfo_children()) > 1 else 0, 0))
+            return b
 
-        btns_arm2 = tk.Frame(col_arm, bg=BG)
-        btns_arm2.pack(fill='x', pady=(4, 0))
-        tk.Button(btns_arm2, text='⌖  Capture from Robot',
-                   command=self._capture_arm_from_robot,
-                   bg=_shade(PRIMARY, 0.25), fg=PRIMARY,
-                   activebackground=_shade(PRIMARY, 0.15),
-                   activeforeground=PRIMARY,
-                   font=FONT_LBL, relief='flat', bd=0, padx=14, pady=6,
-                   cursor='hand2'
-                   ).pack(side='left', fill='x', expand=True, padx=(0, 4))
+        self._build_cart_jog_card(bloco())
+        move = bloco()
+        botao(move, '⌂  Go Home', PRIMARY, self._apply_arm_home)
         # ⊥ = solver de pulso: ajusta joint4/joint5 para o TCP ficar
         # exatamente perpendicular à mesa, mantendo joint1-3 e joint6.
         # Não existe com a mão acoplada.
         if self._end_effector != 'hand':
-            tk.Button(btns_arm2, text='⊥  TCP ⊥ Table',
-                       command=self._solve_tcp_perpendicular,
-                       bg=_shade(OK, 0.25), fg=OK,
-                       activebackground=_shade(OK, 0.15),
-                       activeforeground=OK,
-                       font=FONT_LBL, relief='flat', bd=0, padx=14, pady=6,
-                       cursor='hand2'
-                       ).pack(side='left', fill='x', expand=True, padx=(4, 0))
-
-        # Jog cartesiano e freios — o que o DobotStudio
-        # Pro tem no painel de controle e aqui só existia como slider.
-        extras = tk.Frame(col_arm, bg=BG)
-        extras.pack(fill='x', pady=(10, 0))
-        self._build_manual_extras(extras)
+            botao(move, '⊥  TCP ⊥ Table', PRIMARY,
+                  self._solve_tcp_perpendicular)
+        self._build_joint_card(bloco())
+        # Gravam por cima da Home de que todo Start parte: pedem 2 cliques.
+        grava = bloco()
+        neutro = {'fg': TEXT, 'activeforeground': TEXT}
+        confirm_twice(botao(grava, '✔  Save this pose as Home', BTN_NEUTRAL,
+                            **neutro),
+                      'Click again to replace the Home', self._save_home_pose)
+        confirm_twice(botao(grava, '⌖  Save the real arm pose as Home',
+                            BTN_NEUTRAL, **neutro),
+                      'Click again to replace the Home',
+                      self._capture_arm_from_robot)
+        freios = bloco()
+        freios.config(bg=PANEL, padx=14, pady=6)
+        self._build_brake_card(freios)
 
         # Coluna direita: adapta ao efetuador final
         #   hand       → controle da mão COVVI (sliders + presets + grips)
@@ -2364,6 +2366,9 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
         pt.time_from_start = self._duration_msg(duration_s)
         msg.points = [pt]
         self._arm_pub.publish(msg)
+        # Até o braço chegar, eles mostram o alvo (_sliders_follow_arm).
+        self._sliders_follow = False
+        self._arm_cmd_until = time.monotonic() + duration_s + ARM_STILL_S
         # MIRROR é tratado pela subscrição em /cr10_group_controller/joint_trajectory
         # — captura este publish e também o do tactile_explorer numa única rota.
 
@@ -2405,6 +2410,9 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
                 return
         # Drag teach ativo → motores liberados, não enviar comandos de posição.
         if self._drag_enabled:
+            return
+        # Publicado antes de um Stop: viraria MovJ depois dele.
+        if time.monotonic() < self._mirror_mute_until:
             return
         # Arrasto 3D do TCP: por padrão ele é SÓ simulação. O espelhamento
         # exige o opt-in explícito na aba (checkbox "Mirror to the real
@@ -2603,7 +2611,9 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
         """
         self._prehoming = False
         self._starting_palpation = False
-        # O MovJ da home sai 80 ms depois da trajetória (debounce).
+        # O MovJ sai 80 ms depois da trajetória (debounce), e o eco do último
+        # ponto publicado ainda pode estar a caminho.
+        self._mirror_mute_until = time.monotonic() + 0.2
         with self._mirror_timer_lock:
             if self._mirror_timer is not None:
                 self._mirror_timer.cancel()
@@ -4036,11 +4046,18 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
 
 
     def _on_stop_palpation(self) -> None:
-        """Interrompe o experimento em curso: publica /palpation/stop e
-        para o braço real imediatamente via Stop()."""
+        """Interrompe o que estiver movendo o braço: publica /palpation/stop
+        e para o braço real imediatamente via Stop()."""
         msg = String()
         msg.data = 'stop'
         self._stop_pub.publish(msg)
+        # Estes mandam pontos sem parar: o próximo moveria o braço de novo.
+        if self._imu_tracking:
+            self._imu_stop_tracking(None)
+        if self._manip_active:
+            self._manip_cancel_drag()
+        if self._cam_mirror_var is not None:
+            self._cam_mirror_var.set(False)
         # Antes do Stop(): o que ainda não saiu não pode sair depois dele.
         self._cancel_pending_start()
         self._exec_stop.set()       # movimento salvo: não manda a próxima pose
@@ -4052,6 +4069,7 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
         cur = self._latest_joint_rad
         if cur is not None:
             self._mirror_last_target = np.asarray(cur, dtype=np.float64)
+        self._arm_stopped()
         self._set_status('Stopped by the operator.', WARN)
 
     def _movement_block_reason(self) -> str:
@@ -4098,8 +4116,8 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
         # Movimento salvo em curso: os MovJ dele cairiam no meio do run.
         if self._exec_thread is not None and self._exec_thread.is_alive():
             self._set_status(
-                'A saved motion is still running — press ■ Stop Palpation, '
-                'or wait for the arm to finish, then Start.', WARN)
+                'A saved motion is still running — press ■ Stop, or wait '
+                'for the arm to finish, then Start.', WARN)
             return
         # Conectando: o pré-home veria "sem braço real" e liberaria o run como
         # só simulação; a conexão terminaria no meio dele, com o simulador já

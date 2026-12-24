@@ -67,8 +67,8 @@ class PosesMixin:
     """gui_poses.py — poses guardadas e as sequências que as encadeiam."""
 
     def _build_poses_tab(self, root: tk.Frame) -> None:
-        """Layout dois-colunas: esquerda=Poses (fixa 310px), direita=Movimentos."""
-        left = tk.Frame(root, bg=BG, width=310)
+        """Layout dois-colunas: esquerda=Poses (fixa 450px), direita=Movimentos."""
+        left = tk.Frame(root, bg=BG, width=450)
         left.pack(side='left', fill='y', padx=(12, 6), pady=12)
         left.pack_propagate(False)
 
@@ -127,6 +127,14 @@ class PosesMixin:
 
         pose_act = tk.Frame(left, bg=BG)
         pose_act.pack(fill='x', pady=(8, 0))
+
+        tk.Button(
+            pose_act, text='▶ Go to pose',
+            command=self._goto_selected_pose,
+            bg=PRIMARY, fg='white', activebackground=PRIMARY_HV,
+            activeforeground='white',
+            font=FONT_SMALL, relief='flat', bd=0, padx=8, pady=4,
+            cursor='hand2').pack(side='left', padx=(0, 12))
 
         tk.Button(
             pose_act, text='✏ Rename',
@@ -493,6 +501,16 @@ class PosesMixin:
             pose['name'] = new_name
             self._save_poses_data()
             self._refresh_poses_list()
+    def _goto_selected_pose(self) -> None:
+        """Leva o braço à pose escolhida, pelo mesmo caminho do ⌂ Home."""
+        sel = self._poses_lbx.curselection()
+        if not sel:
+            self._set_status('Select a pose to go to.', WARN)
+            return
+        pose = self._poses[sel[0]]
+        if self._move_joints([float(v) for v in pose['q_deg']]):
+            self._apply_hand_pose_from_movement(pose)
+            self._set_status(f'Going to "{pose["name"]}".', OK)
     def _delete_selected_pose(self) -> None:
         lbx = self._poses_lbx
         if lbx is None:
@@ -584,6 +602,7 @@ class PosesMixin:
                 self._set_status(
                     f'Execution stopped, but Stop() failed: {exc}', DANGER)
                 return
+        self._arm_stopped()
         self._set_status('Execution stopped.', WARN)
     def _execute_movement_worker(self, mov: dict, loop: bool) -> None:
         try:

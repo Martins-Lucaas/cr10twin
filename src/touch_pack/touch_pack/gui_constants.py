@@ -107,6 +107,7 @@ ROBOT_CONFIG_DEFAULTS = {
 # dois limites diferentes deixariam o slider oferecer uma velocidade que o
 # caminho do robô real recusa em silêncio.
 SPEED_FACTOR_MIN, SPEED_FACTOR_MAX, SPEED_FACTOR_DEFAULT = 1, 100, 10
+SPEED_PRESETS = (5.0, 10.0, 25.0, 50.0)
 
 
 # ── Pegadas da COVVI ──────────────────────────────────────────────────

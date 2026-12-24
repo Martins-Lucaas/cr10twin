@@ -34,6 +34,7 @@ MIXINS = [
     ('gui_poses.py', 'PosesMixin'),
     ('gui_sensors.py', 'SensorsMixin'),
     ('gui_manual_extras.py', 'ManualExtrasMixin'),
+    ('gui_imu.py', 'IMUMixin'),
     ('gui_trajectory.py', 'TrajRecMixin'),
 ]
 HOST = ('palpation_gui.py', 'PalpationGUI')

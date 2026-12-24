@@ -94,6 +94,56 @@ class _Tooltip:
             self.tip = None
 
 
+def segmented(parent, var: tk.Variable, opcoes) -> tk.Frame:
+    """Botões lado a lado, aceso o que vale `var`. `opcoes`: (valor, texto)."""
+    row = tk.Frame(parent, bg=PANEL)
+    btns = {}
+
+    def pinta(*_a):
+        try:
+            atual = var.get()
+        except tk.TclError:
+            atual = None            # campo ligado à mesma variável, vazio
+        for valor, b in btns.items():
+            aceso = valor == atual
+            b.config(bg=PRIMARY if aceso else BTN_NEUTRAL,
+                     fg='white' if aceso else TEXT)
+
+    for valor, texto in opcoes:
+        b = tk.Button(row, text=texto, command=lambda v=valor: var.set(v),
+                      activebackground=PRIMARY_HV, activeforeground='white',
+                      font=FONT_LBL, relief='flat', bd=0, padx=12, pady=5,
+                      highlightthickness=0, cursor='hand2')
+        b.pack(side='left', padx=(0, 3))
+        btns[valor] = b
+    var.trace_add('write', pinta)
+    pinta()
+    return row
+
+
+def confirm_twice(btn: tk.Button, aviso: str, acao) -> None:
+    """O 1º clique troca o texto por `aviso`; só o 2º, em 3 s, executa.
+
+    Sem diálogo: com ele aberto, o Stop e o E-STOP não receberiam clique.
+    """
+    texto, espera = btn.cget('text'), []
+
+    def desarma():
+        espera.clear()
+        btn.config(text=texto)
+
+    def clica():
+        if not espera:
+            btn.config(text=aviso)
+            espera.append(btn.after(3000, desarma))
+            return
+        btn.after_cancel(espera[0])
+        desarma()
+        acao()
+
+    btn.config(command=clica)
+
+
 class HdrButton(tk.Button):
     """O que `_hdr_btn` devolve: um tk.Button COM `set_state`.
 

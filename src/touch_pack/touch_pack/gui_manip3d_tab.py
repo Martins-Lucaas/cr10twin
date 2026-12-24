@@ -211,16 +211,17 @@ class Manip3DTabMixin:
                                                              pady=(8, 0))
         tk.Button(row_act, text='⟲  Sync from scene',
                   command=self._manip_sync_from_scene,
-                  bg=_shade(PRIMARY, 0.25), fg=PRIMARY,
-                  activebackground=_shade(PRIMARY, 0.15),
-                  activeforeground=PRIMARY,
+                  bg=_shade(PRIMARY, 0.85), fg=PRIMARY_HV,
+                  activebackground=_shade(PRIMARY, 0.75),
+                  activeforeground=PRIMARY_HV,
                   font=FONT_LBL, relief='flat', bd=0, padx=10, pady=6,
                   cursor='hand2'
                   ).pack(side='left', fill='x', expand=True, padx=(0, 4))
         tk.Button(row_act, text='⌖  Capture pose',
                   command=self._manip_capture_pose,
-                  bg=_shade(OK, 0.25), fg=OK,
-                  activebackground=_shade(OK, 0.15), activeforeground=OK,
+                  bg=_shade(OK, 0.85), fg=_shade(OK, -0.4),
+                  activebackground=_shade(OK, 0.75),
+                  activeforeground=_shade(OK, -0.4),
                   font=FONT_LBL, relief='flat', bd=0, padx=10, pady=6,
                   cursor='hand2'
                   ).pack(side='left', fill='x', expand=True, padx=(4, 0))
@@ -424,6 +425,12 @@ class Manip3DTabMixin:
     def _manip_clear_active(self) -> None:
         self._manip_release_after = None
         self._manip_active = False
+    def _manip_cancel_drag(self) -> None:
+        """Stop: solta o arrasto já, sem os 200 ms de quem o solta à mão."""
+        self._manip_view.abort_drag()
+        if self._manip_release_after is not None:
+            self.root.after_cancel(self._manip_release_after)
+        self._manip_clear_active()
     def _manip_sync_from_scene(self, quiet: bool = False) -> None:
         """Puxa a pose corrente da cena para a viewport (e para o readout)."""
         view = self._manip_view
