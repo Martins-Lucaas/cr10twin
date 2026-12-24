@@ -6,7 +6,7 @@ ordenada delas que o braço executa em sequência, opcionalmente em laço.
 O que carrega risco aqui não é o CRUD, é a execução: ela roda numa thread
 própria, move o braço REAL, e pode ser interrompida a qualquer momento. Duas
 decisões sustentam isso — o worker é o único dono do `_exec_movement_id` (e o
-`finally` dele é quem limpa), e parar manda `Halt()` ao braço antes de dizer
+`finally` dele é quem limpa), e parar manda `Stop()` ao braço antes de dizer
 ao operador que parou.
 
 Recortado de `palpation_gui.py` — os métodos operam sobre `self` como antes.
@@ -571,14 +571,14 @@ class PosesMixin:
         if (self._robot_mode == 'MIRROR' and self._robot_connected
                 and self._real_driver is not None):
             try:
-                self._real_driver.halt()
+                self._real_driver.stop_motion()
             except Exception as exc:
                 # Engolir aqui dizia "Execution stopped." com o braço real
                 # possivelmente ainda em movimento. Mesmo tratamento de
                 # _on_stop_palpation: o operador precisa saber.
-                self.get_logger().warning(f'Halt após stop falhou: {exc}')
+                self.get_logger().warning(f'Stop do braço falhou: {exc}')
                 self._set_status(
-                    f'Stop sent, but Halt() failed: {exc}', DANGER)
+                    f'Execution stopped, but Stop() failed: {exc}', DANGER)
                 return
         self._set_status('Execution stopped.', WARN)
     def _execute_movement_worker(self, mov: dict, loop: bool) -> None:

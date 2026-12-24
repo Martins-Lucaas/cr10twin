@@ -99,6 +99,7 @@ from .constants import (
     TOUCH_SENSOR_DEFAULT, touch_sensor_spec,
     PALPATION_PARAMS_FILE, new_run_id,
     TOUCH_FRAME_TOPIC, TOUCH_EVENT_TOPIC,
+    ZERO_BLIP_RAD,
     MATRIX_SAFE_Z_MM_DEFAULT, MATRIX_SAFE_Z_MM_MIN, MATRIX_SAFE_Z_MM_MAX,
     MATRIX_TRANSIT_MMS_DEFAULT, MATRIX_TRANSIT_MMS_MIN,
     MATRIX_TRANSIT_MMS_MAX,
@@ -2536,6 +2537,8 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
         erro = 'tempo esgotado'
         while time.monotonic() < t_end:
             time.sleep(0.10)
+            if not self._prehoming:
+                return                        # Stop ou E-STOP no caminho
             drv = self._real_driver
             if drv is None or not self._robot_connected:
                 erro = 'braço real desconectado durante o homing'
@@ -2589,6 +2592,21 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
              'palpação NÃO iniciada. Verifique a conexão e use ⌂ Home.'))
         self._prehoming = False
         self.root.after(0, self._prehome_failed, erro, sync_only)
+
+    def _cancel_pending_start(self) -> None:
+        """Stop/E-STOP antes de /palpation/start sair: desiste do start.
+
+        Sem isto o worker acima seguia esperando e a palpação começava sozinha
+        quando o braço chegasse à home — depois do Stop, e até depois de um
+        E-STOP solto seguido do botão ⌂ Home.
+        """
+        self._prehoming = False
+        self._starting_palpation = False
+        # O MovJ da home sai 80 ms depois da trajetória (debounce).
+        with self._mirror_timer_lock:
+            if self._mirror_timer is not None:
+                self._mirror_timer.cancel()
+                self._mirror_timer = None
 
     def _prehome_failed(self, erro: str, sync_only: bool = False) -> None:
         self._starting_palpation = False
@@ -2813,7 +2831,11 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
         last_exc: Exception | None = None
         for _attempt in range(3):
             try:
-                q_urdf_rad = self._real_driver.read_joints_urdf_latest()
+                q = self._real_driver.read_joints_urdf_latest()
+                if np.linalg.norm(q) < ZERO_BLIP_RAD:
+                    raise CR10RealDriverError(
+                        'the controller is reporting all joints at zero')
+                q_urdf_rad = q
                 break
             except CR10RealDriverError as exc:
                 last_exc = exc
@@ -4008,16 +4030,15 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
 
     def _on_stop_palpation(self) -> None:
         """Interrompe o experimento em curso: publica /palpation/stop e
-        pausa o braço real imediatamente via Halt()."""
+        para o braço real imediatamente via Stop()."""
         msg = String()
         msg.data = 'stop'
         self._stop_pub.publish(msg)
-        # Halt paralisa o movimento atual do braço real sem desabilitar.
+        # Antes do Stop(): o que ainda não saiu não pode sair depois dele.
+        self._cancel_pending_start()
+        # Para o movimento atual e limpa a fila do braço, sem desabilitar.
         if self._robot_connected and self._real_driver is not None:
-            try:
-                self._real_driver.halt()
-            except CR10RealDriverError as exc:
-                self.get_logger().warning(f'Halt após stop falhou: {exc}')
+            self._real_driver.stop_motion()
         # Congela o poll loop: define last_target = posição atual para que
         # o dedup bloqueie novos ServoJ até o braço realmente se mover de novo.
         cur = self._latest_joint_rad
@@ -4047,6 +4068,15 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
             self._set_status(
                 'E-STOP is engaged — press E-STOP again to release and '
                 're-enable the robot before starting.', DANGER)
+            return
+        # Conectando: o pré-home veria "sem braço real" e liberaria o run como
+        # só simulação; a conexão terminaria no meio dele, com o simulador já
+        # longe do braço.
+        if self._robot_mode == 'MIRROR' and (
+                self._robot_connecting or self._robot_reconnecting):
+            self._set_status(
+                'CR10 is still connecting — wait for it before starting, or '
+                'switch to SIM_ONLY to run without the real arm.', WARN)
             return
         # Janela cega entre publicar e o explorer se marcar ocupado: o status
         # chega a 10 Hz, então por ~100-300 ms `_latest_phase` ainda diz IDLE.
@@ -4492,6 +4522,8 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
         """
         if not prehomed and self._prehome_before_start(payload):
             return            # o worker republica quando o braço chegar
+        if prehomed and not self._starting_palpation:
+            return            # Stop/E-STOP com este callback já na fila do Tk
         self._starting_palpation = False
         # Carimba a publicação: é o que fecha a janela cega até o explorer
         # aparecer ocupado no status (ver o gate em _on_start).

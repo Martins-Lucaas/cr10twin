@@ -27,6 +27,20 @@ ARM_JOINTS = ['joint1', 'joint2', 'joint3', 'joint4', 'joint5', 'joint6']
 # outro deixa passar), e o tactile_explorer para avisar quando a onda pedida é
 # tão pequena que sai QUANTIZADA por ela.
 SERVOJ_DEADBAND_RAD = 1.0e-5
+# Distância máxima (rad, pior junta) entre o alvo do ServoJ e a pose MEDIDA do
+# braço. O ServoJ ignora o SpeedFactor: um alvo longe é percorrido na
+# velocidade máxima da junta. E o alvo vem do /joint_states do SIMULADOR, onde
+# basta um segundo publicador, ou o controller ainda em zeros, para pedir
+# [0,0,0,0,0,0] com o braço na home (auditoria de 24/12/2026).
+#
+# 5° é folga, não ajuste fino: o movimento mais rápido que o explorer aceita é
+# a onda de força com pico de 40 mm/s, que nas poses já gravadas gira a pior
+# junta a ~8°/s. Para chegar a 5° o braço teria de atrasar 0,6 s.
+SERVOJ_MAX_GAP_RAD = math.radians(5.0)
+# O firmware reporta q_actual = 0 em transições (enable, liga/desliga do drag).
+# Norma (rad) abaixo desta é leitura vazia, não pose: esticado na vertical,
+# com todas as juntas em zero, o braço não trabalha.
+ZERO_BLIP_RAD = 0.05
 # Alcance usado para converter a banda morta acima em micrômetros de TCP. É
 # ordem de grandeza para mensagem de aviso, não cinemática — quem precisa do
 # número exato chama o Jacobiano.

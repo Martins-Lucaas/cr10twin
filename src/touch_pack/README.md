@@ -584,6 +584,8 @@ Real arm ↔ URDF convention: joint offsets are handled in `kinematics.py` (join
 In MIRROR, the commands published on `/cr10_group_controller/joint_trajectory` reach the real CR10:
 
 - **Palpation running**: `ServoJ` at 33 Hz with the position from `/joint_states` (minimal latency for force control).
+  Every target is first compared with the arm's **measured** pose: more than 5° apart
+  (`SERVOJ_MAX_GAP_RAD`), nothing is sent, the arm holds still and the run stops.
 - **Manual jog (IDLE)**: `MovJ` with an 80 ms debounce from the last published point.
 - **Drag Teach**: polls the real arm at 33 Hz and publishes into Gazebo (mirrors the manual motion).
 - **No GUI** (`no_gui:=true`): `mirror_node` reproduces the core of that behavior.

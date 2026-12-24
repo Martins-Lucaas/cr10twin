@@ -39,11 +39,13 @@ import rclpy
 from rclpy.node import Node
 
 from sensor_msgs.msg import JointState
+from std_msgs.msg import String
 from trajectory_msgs.msg import JointTrajectory
 from touch_pack_msgs.msg import PalpationStatus
 
 from .constants import (
     ARM_JOINTS, PHASE_CODES, ROBOT_CONFIG_FILE, SERVOJ_DEADBAND_RAD,
+    SERVOJ_MAX_GAP_RAD,
 )
 from .kinematics import urdf_to_dobot
 from .real_driver import (
@@ -134,6 +136,7 @@ class MirrorNode(Node):
         self.create_subscription(
             JointTrajectory, '/cr10_group_controller/joint_trajectory',
             self._cb_trajectory, 1)
+        self._stop_pub = self.create_publisher(String, '/palpation/stop', 10)
 
         threading.Thread(target=self._connect_loop, daemon=True,
                          name='mirror-connect').start()
@@ -260,6 +263,7 @@ class MirrorNode(Node):
     # ── ServoJ loop (palpação ativa) ─────────────────────────────────
     def _servoj_loop(self) -> None:
         period = self._servoj_period_s
+        congelado = False       # alvo longe do braço: parado até o fim do run
         t_next = time.monotonic() + period
         while not self._stop.is_set():
             now = time.monotonic()
@@ -277,6 +281,12 @@ class MirrorNode(Node):
                 continue
             if not _is_active(phase):
                 self._last_servoj_q = None
+                congelado = False
+                # Ninguém mais lê o feedback neste nó: sem consumir aqui, o
+                # 1º ServoJ seria comparado com um pacote velho do buffer.
+                drv.poll_feedback()
+                continue
+            if congelado:
                 continue
             q_new = np.asarray(q, dtype=np.float64)
             last = self._last_servoj_q
@@ -284,6 +294,18 @@ class MirrorNode(Node):
                     and float(np.max(np.abs(q_new - last)))
                     < _SERVOJ_DEADBAND_RAD):
                 continue   # estacionário — sem ServoJ redundante
+            # O ServoJ ignora o SpeedFactor: alvo longe do braço é um salto.
+            # Mesma regra da GUI (_servoj_longe_do_braco).
+            gap = drv.servoj_gap_rad(q)
+            if not gap <= SERVOJ_MAX_GAP_RAD:      # `not <=`: NaN também para
+                congelado = True
+                self.get_logger().error(
+                    f'ServoJ congelado e run encerrado: o simulador pediu uma '
+                    f'pose a {np.degrees(gap):.0f}° do braço real (inf = CR10 '
+                    'sem leitura de juntas). Confira se só o Gazebo publica '
+                    '/joint_states e ressincronize sim e real.')
+                self._stop_pub.publish(String(data='stop'))
+                continue
             try:
                 try:
                     drv.servo_j_urdf(q)

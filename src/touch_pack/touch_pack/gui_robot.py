@@ -10,7 +10,9 @@ cabo.
     parado;
   * o MIRROR replica no braço real o que o operador faz no simulado. Cada
     comando passa pelo dedup do último alvo: sem ele, o poll a 20 Hz
-    reenviaria a mesma pose e o controlador ficaria sem janela para executar;
+    reenviaria a mesma pose e o controlador ficaria sem janela para executar.
+    E o ServoJ só sai se o alvo estiver perto da pose MEDIDA do braço: ele
+    ignora o SpeedFactor, e um alvo longe é um salto (SERVOJ_MAX_GAP_RAD);
   * o E-STOP é o caminho que NÃO pode depender de nada — nem do Tk
     responsivo, nem do ROS entregando, nem do modo atual. Ele mora junto com
     a conexão porque é a conexão que ele precisa alcançar.
@@ -53,6 +55,7 @@ import time
 import tkinter as tk
 from .constants import (
     ARM_JOINTS, ROBOT_CONFIG_FILE, SERVOJ_DEADBAND_RAD,  # noqa: F401
+    SERVOJ_MAX_GAP_RAD,
 )
 from .gui_constants import ARM_LIMITS_DEG
 from .ui_helpers import (
@@ -66,7 +69,7 @@ from .ui_helpers import (
     _shade,
 )
 from builtin_interfaces.msg import Duration
-from std_msgs.msg import Empty
+from std_msgs.msg import Empty, String
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
 
@@ -120,6 +123,11 @@ class RobotMixin:
                     if self._latest_phase not in ('IDLE', 'DONE', 'ABORTED'):
                         return
                 drv._send_dash(f'SpeedFactor({speed_pct})')
+                # Cancelado (Stop, E-STOP, troca de modo) quando o timer já
+                # tinha disparado: `cancel()` não o alcança mais, e o MovJ
+                # sairia DEPOIS da parada.
+                if self._mirror_timer is None:
+                    return
                 # Alvo do jog cartesiano → MovL (TCP em linha reta). Qualquer
                 # outra origem (sliders, home, arrasto) segue em MovJ.
                 jog_q = getattr(self, '_jog_linear_q', None)
@@ -144,6 +152,8 @@ class RobotMixin:
     def _mirror_poll_loop(self) -> None:
         """Envia ServoJ ao braço real a 33 Hz APENAS durante palpação ativa."""
         _drag_read_failures = 0
+        # Alvo longe do braço: ServoJ parado até o fim do run.
+        _congelado = False
         # Período do ServoJ vindo do parâmetro `servoj_period_s` (launch), não
         # uma constante local: é ESTA taxa que governa o braço real, e com ela
         # presa em 30 ms a onda trigonométrica ficava limitada a 6,67 Hz
@@ -229,7 +239,10 @@ class RobotMixin:
             with self._lock:
                 phase = self._latest_phase
             if phase in ('IDLE', 'DONE', 'ABORTED'):
+                _congelado = False
                 self._mirror_follow_tick()
+                continue
+            if _congelado:
                 continue
             positions = self._latest_joint_rad
             if positions is None:
@@ -243,6 +256,11 @@ class RobotMixin:
             # segurar _real_lock no caminho quente (servo_j usa _dash_lock interno).
             drv = self._real_driver
             if drv is None or not self._robot_connected:
+                continue
+            gap = drv.servoj_gap_rad(positions)
+            if not gap <= SERVOJ_MAX_GAP_RAD:      # `not <=`: NaN também para
+                _congelado = True
+                self._servoj_longe_do_braco(gap)
                 continue
             try:
                 try:
@@ -261,6 +279,28 @@ class RobotMixin:
             # REMOVIDO 17/09/2026: GetAngle() a cada ~10 s só para logar,
             # tomando o `_dash_lock` DENTRO do laço de ServoJ. O mesmo dado
             # chega de graça pela 30004, sem custar uma janela de comando.
+    def _servoj_longe_do_braco(self, gap: float) -> None:
+        """O simulador pediu uma pose longe de onde o braço está: o braço fica
+        parado e o run termina.
+
+        STOP e não FREEZE: quem recua à home é só o simulador, já que o ServoJ
+        está congelado, e o explorer termina em ABORTED, de onde o ⌂ Home e o
+        Start funcionam de novo. Até lá (~50 s se o simulador foi parar em
+        zeros) o ⌂ Home não age, e por isso a mensagem manda esperar.
+        """
+        if math.isfinite(gap):
+            motivo = (f'the simulator asked for a pose {math.degrees(gap):.0f}° '
+                      'away from the arm. Check that nothing else publishes '
+                      '/joint_states')
+        else:
+            motivo = 'no valid joint reading from the CR10. Reconnect it'
+        self.get_logger().error(f'[MIRROR] ServoJ congelado: {motivo}.')
+        msg = String()
+        msg.data = 'stop'
+        self._stop_pub.publish(msg)
+        self.root.after(0, self._set_status,
+                        f'Real arm HELD STILL, run stopped: {motivo}. Wait '
+                        'for the run to end, then press ⌂ Home.', DANGER)
     def _mirror_follow_tick(self) -> None:
         """Espelha o feedback do braço real → Gazebo durante um MovJ de jog."""
         now = time.monotonic()
@@ -545,10 +585,21 @@ class RobotMixin:
     def _sync_gazebo_to_real(self, drv) -> None:
         """Lê as juntas do robô real, move o Gazebo via JTC e atualiza os sliders."""
         time.sleep(2.0)
-        try:
-            q_urdf = drv.read_joints_urdf()   # 6 valores em RADIANOS (URDF)
-        except Exception as exc:
-            self.get_logger().warning(f'[SYNC] Leitura de juntas falhou: {exc}')
+        # Insiste por ~1 s: o driver recusa a leitura zerada que o firmware
+        # manda em transições, e a pose de verdade vem logo depois.
+        q_urdf, erro = None, None
+        for _ in range(10):
+            try:
+                q_urdf = drv.read_joints_urdf()   # 6 valores em RADIANOS (URDF)
+                break
+            except Exception as exc:
+                erro = exc
+                time.sleep(0.1)
+        if q_urdf is None:
+            self.get_logger().warning(f'[SYNC] Leitura de juntas falhou: {erro}')
+            self.root.after(
+                0, self._set_status,
+                f'Simulator NOT synced to the real arm: {erro}', WARN)
             return
 
         # 1. Move o Gazebo via JTC (radianos — formato exigido pelo controller).
@@ -883,6 +934,9 @@ class RobotMixin:
         #    a superfície se a pose estiver comprometida). Sem isso o explorer
         #    continuaria publicando setpoints no JTC.
         self._freeze_pub.publish(Empty())
+        # E a palpação que ainda esperava o braço chegar à home não começa
+        # sozinha quando a chave for solta.
+        self._cancel_pending_start()
 
         # 2. Congela o mirror poll loop (evita ServoJ após a parada).
         cur = self._latest_joint_rad

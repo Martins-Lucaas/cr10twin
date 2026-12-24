@@ -49,6 +49,8 @@ from typing import Iterable, Sequence
 
 import numpy as np
 
+from .constants import ZERO_BLIP_RAD
+
 # Tentar reusar a conversão URDF↔DOBOT do módulo kinematics; queda atrasada
 # para evitar import circular se este módulo for usado isoladamente.
 try:
@@ -87,6 +89,9 @@ ROBOT_MODE_DRAG = 9
 # RESSINCRONIZAR: ler outros 1440 B depois de um desalinhamento preserva o
 # mesmo deslocamento, então é preciso procurar o marcador dentro do bloco.
 FEEDBACK_MARKER = struct.pack('<H', FEEDBACK_PACKET_SIZE)
+# Idade máxima da pose medida em servoj_gap_rad(): 10 pacotes da 30005, a
+# porta lenta. Mais velha que isso, o feedback parou.
+POSE_MAX_AGE_S = 2.0
 
 
 @dataclass
@@ -211,6 +216,9 @@ class CR10RealDriver:
         # E-STOP com trava: True entre EmergencyStop(1) e EmergencyStop(0).
         # Enquanto estiver ligado, nenhum comando de movimento deve sair.
         self._estop_engaged = False
+        # Última pose medida válida, (q em rad URDF, instante) — ver
+        # servoj_gap_rad.
+        self._pose_medida: tuple[np.ndarray, float] | None = None
 
     # conexão
     def _request_control_with_retry(self, retries: int = 4,
@@ -951,17 +959,12 @@ class CR10RealDriver:
         if resp and not resp.startswith('0'):
             log.warning('[MOVE] RelMovLUser erro: %s', dash_error_text(resp))
 
-    def halt(self) -> None:
-        """Halt() — pausa o movimento atual sem desabilitar o robô."""
-        try:
-            resp = self._send_dash('Halt()')
-            log.info('[DASH] Halt → %s', resp)
-        except CR10RealDriverError as exc:
-            log.warning('[DASH] Halt falhou: %s', exc)
-
     def stop_motion(self) -> None:
         """Stop() + Continue() — para o movimento E LIMPA a fila de motion,
         sem desabilitar o robô.
+
+        É o Stop da tela. Não existe `Halt()` no V4.5.1: o controlador
+        responde -10000 e o braço segue até o fim do movimento.
         """
         try:
             resp = self._send_dash('Stop()')
@@ -1116,14 +1119,23 @@ class CR10RealDriver:
         """Lê as 6 juntas atuais em radianos (convenção DOBOT)."""
         if self.dry_run:
             return np.zeros(6, dtype=np.float64)
-        buf = self.read_feedback_raw()
+        return self._juntas_do_pacote(self.read_feedback_raw())
+
+    @staticmethod
+    def _juntas_do_pacote(buf: bytes) -> np.ndarray:
+        """q_actual do pacote, em rad (DOBOT). Levanta se não for uma pose."""
         q_deg = np.frombuffer(
             buf, offset=FEEDBACK_Q_ACTUAL_OFFSET,
             count=6, dtype='<f8').copy()
         if not np.all(np.isfinite(q_deg)) or np.any(np.abs(q_deg) > 400.0):
             raise CR10RealDriverError(
                 f'Leitura de juntas inválida (desalinhamento?): {q_deg}')
-        return np.deg2rad(q_deg)
+        q = np.deg2rad(q_deg)
+        if np.linalg.norm(q) < ZERO_BLIP_RAD:
+            raise CR10RealDriverError(
+                'Leitura de juntas zerada — o firmware faz isso em transições '
+                '(enable, drag); não é a pose do braço')
+        return q
 
     def read_joints_urdf(self) -> np.ndarray:
         """Idem, mas já na convenção URDF (joint2 e joint4 ajustados)."""
@@ -1133,7 +1145,11 @@ class CR10RealDriver:
         return q
 
     def read_joints_urdf_latest(self) -> np.ndarray:
-        """Como read_joints_urdf() mas drena o backlog antes de ler."""
+        """Como read_joints_urdf() mas drena o backlog antes de ler.
+
+        E deixa PASSAR a leitura zerada: o laço do drag a ignora sozinho e
+        desliga o arrasto após 5 erros seguidos. Quem chama filtra.
+        """
         if self.dry_run:
             return np.zeros(6, dtype=np.float64)
         if self._feed is None:
@@ -1176,7 +1192,69 @@ class CR10RealDriver:
         q = np.deg2rad(q_deg)
         if _HAS_CONV:
             q = dobot_to_urdf(q)
+        # Este pacote não volta para poll_feedback(). Na 30005, com o
+        # heartbeat levando um a cada 200 ms, a pose medida envelheceria.
+        if (msg_size == FEEDBACK_PACKET_SIZE
+                and np.linalg.norm(q) >= ZERO_BLIP_RAD):
+            self._pose_medida = (q, time.monotonic())
         return q
+
+    def poll_feedback(self) -> None:
+        """Consome o que o feedback JÁ entregou e guarda a pose mais nova.
+
+        Nunca espera, nem pacote nem outro leitor: roda dentro do laço de
+        ServoJ, onde o read_joints_urdf_latest() somaria até 8 ms de jitter
+        por ponto na 30004, e 50 ms na 30005.
+        """
+        feed = self._feed
+        if feed is None or not self._feed_lock.acquire(blocking=False):
+            return
+        buf = b''
+        try:
+            orig_to = feed.gettimeout()
+            feed.settimeout(0.0)
+            try:
+                while True:
+                    chunk = feed.recv(65536)
+                    if not chunk:
+                        break
+                    buf = (buf + chunk)[-2 * FEEDBACK_PACKET_SIZE:]
+            finally:
+                feed.settimeout(orig_to)
+        except OSError:
+            pass            # acabou o que havia para ler, ou o socket caiu
+        finally:
+            self._feed_lock.release()
+        # O pacote COMPLETO mais novo: começa no marcador e termina no
+        # marcador do seguinte (ou no fim do que chegou).
+        for ini in range(len(buf) - FEEDBACK_PACKET_SIZE, -1, -1):
+            fim = ini + FEEDBACK_PACKET_SIZE
+            if (buf.startswith(FEEDBACK_MARKER, ini) and
+                    FEEDBACK_MARKER.startswith(
+                        buf[fim:fim + len(FEEDBACK_MARKER)])):
+                try:
+                    q = self._juntas_do_pacote(buf[ini:fim])
+                except CR10RealDriverError:
+                    return          # zeros ou lixo: vale a última pose boa
+                self._pose_medida = (dobot_to_urdf(q) if _HAS_CONV else q,
+                                     time.monotonic())
+                return
+
+    def servoj_gap_rad(self, q_urdf: Sequence[float]) -> float:
+        """Distância (rad, pior junta) entre um alvo e a pose MEDIDA do braço.
+
+        `inf` sem leitura válida há mais de POSE_MAX_AGE_S: sem saber onde o
+        braço está, nenhum alvo pode ser dado como perto. O limite é
+        SERVOJ_MAX_GAP_RAD, e quem decide o que fazer é o laço de ServoJ.
+        """
+        if self.dry_run:
+            return 0.0
+        self.poll_feedback()
+        medida = self._pose_medida
+        if medida is None or time.monotonic() - medida[1] > POSE_MAX_AGE_S:
+            return math.inf
+        return float(np.max(np.abs(
+            np.asarray(q_urdf, dtype=np.float64) - medida[0])))
 
     def read_tcp_force(self) -> np.ndarray:
         """Lê o wrench externo estimado no TCP a partir do feedback do CR10.

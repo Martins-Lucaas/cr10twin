@@ -37,6 +37,8 @@ class _Gui(gui_robot.RobotMixin):
         self._drag_enabled = False
         self.speed_factor_var = _Var()
         self._jog_linear_q = jog_q
+        # O envio só acontece dentro do timer do debounce (None = cancelado).
+        self._mirror_timer = threading.Timer(60.0, lambda: None)
 
 
 @pytest.mark.parametrize('jog_q, esperado', [
