@@ -18,8 +18,6 @@ setup(
             glob('config/*.yaml')),
         (os.path.join('share', package_name, 'worlds'),
             glob('worlds/*.world')),
-        (os.path.join('share', package_name, 'models'),
-            glob('models/*') + ['models/.gitkeep']),
     ],
     install_requires=['setuptools'],
     zip_safe=True,

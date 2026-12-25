@@ -28,7 +28,7 @@ RUN pip install --no-cache-dir "numpy<2" pyserial matplotlib
 
 # extras opcionais do grasp_ml_pack (torch CPU); constraints mantêm numpy<2 e opencv compatível
 RUN printf 'numpy<2\nopencv-python<4.11\nopencv-python-headless<4.11\n' > /tmp/c.txt \
- && pip install --no-cache-dir -c /tmp/c.txt scikit-learn covvi-eci==1.1.6 \
+ && pip install --no-cache-dir -c /tmp/c.txt covvi-eci==1.1.6 \
  && pip install --no-cache-dir -c /tmp/c.txt torch torchvision --index-url https://download.pytorch.org/whl/cpu \
  && pip install --no-cache-dir -c /tmp/c.txt ultralytics
 

@@ -254,15 +254,14 @@ def _build_hand_suffix(cr10_urdf: str, hand_pack_share: str, arm_gz: str,
     hand_body = _fix_virtual_link_inertia(hand_body)
     hand_body = clamp_hand_joint_limits(hand_body)
     hand_body = _stabilize_hand_joints(hand_body)
-    # As 26 juntas mimic FICAM no <ros2_control>. Entregá-las ao
-    # libgazebo_mimic_joint_plugin.so (preensão por física) com o damping
-    # 30/10 daqui e os ganhos da época (p=40, d=0.2) faz o modelo divergir, e
+    # As 26 juntas mimic FICAM no <ros2_control>. Entregá-las a um plugin de
+    # mimic com força (preensão por física, removido) com o damping 30/10
+    # daqui e os ganhos da época (p=40, d=0.2) faz o modelo divergir, e
     # o robô reaparece em 0 0 0, dentro do chão. A causa não é a inércia dos
     # elos virtuais (o Gazebo funde cada falange real no elo mimic dela): com
     # passo de 4 ms, amortecimento e ganho D explícitos são instáveis em
     # falanges tão leves. Estável, medido: p=3, d=0, damping ≤ 0.01 e friction
-    # 0; a pega assim não foi testada. As funções seguem em
-    # hand_pack/urdf_helpers.py, sem uso.
+    # 0; a pega assim não foi testada. Ver covvi_control.md (grasp_ml_pack).
     hand_body = _inject_hand_initial_values(hand_body)
     # Remove <gazebo reference="..."> estáticos com propriedades de física (mu1,
     # kd, etc.) para evitar "multiple inconsistent" do parser_urdf ao reduzir

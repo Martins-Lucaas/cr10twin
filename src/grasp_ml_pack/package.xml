@@ -26,9 +26,9 @@
   <depend>builtin_interfaces</depend>
 
   <!-- Deps de runtime importadas e antes não declaradas (ver a nota
-       equivalente em touch_pack/package.xml). sklearn / torch / ultralytics
-       ficam FORA: só o treino e o detector YOLO opcional os usam — pip
-       manual, ver README. -->
+       equivalente em touch_pack/package.xml). torch / ultralytics ficam
+       FORA: só a busca de pegas e o detector YOLO, opcionais, os usam —
+       pip manual, ver README. -->
   <exec_depend>python3-numpy</exec_depend>
   <exec_depend>python3-opencv</exec_depend>
   <exec_depend>python3-tk</exec_depend>

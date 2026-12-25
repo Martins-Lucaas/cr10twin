@@ -125,7 +125,7 @@ docker compose -f docker-compose.yml -f docker-compose.windows.yml run --build -
 - OpenGL runs on the host GPU through WSLg D3D12 (`/dev/dxg`, `GALLIUM_DRIVER=d3d12`). Without a GPU, use `LIBGL_ALWAYS_SOFTWARE=1` instead (slow).
 - `.gitattributes` forces LF line endings. If you cloned before it existed,
   re-checkout (or convert the files): CRLF breaks the Python shebangs on Linux.
-- The image also bakes in the optional extras: scikit-learn,
+- The image also bakes in the optional extras:
   `covvi-eci`, torch + torchvision (CPU), ultralytics with `yolov8n.pt`, and
   mediapipe (`touch_pack` camera teleop).
 - Real hardware: Windows COM ports are not visible in the container. Attach the
@@ -142,7 +142,7 @@ cd ~/cr10twin
 # 2. Dependencies
 rosdep install --from-paths src --ignore-src -r -y      # apt + system deps
 pip install "numpy<2" pyserial matplotlib               # numpy<2 = cv_bridge ABI
-#    Optional extras (YOLO / model training / mesh regen): see "Full dependency list".
+#    Optional extras (YOLO / grasp search / mesh regen): see "Full dependency list".
 
 # 3. Build and source
 colcon build --symlink-install
@@ -167,7 +167,7 @@ arrives through the submodule. Nothing beyond step 1 needs to be cloned.
 > remain: **`hand_pack` is not declared** as a dependency of
 > `touch_pack`/`grasp_ml_pack` (their launch files import `hand_pack.urdf_helpers`,
 > but `hand_pack` already depends on both — colcon would reject the cycle), and
-> the **optional** `scikit-learn` / `torch` / `ultralytics` (YOLO + model training)
+> the **optional** `torch` / `ultralytics` (grasp search + YOLO)
 > and `cadquery-ocp` (TCP mesh regen) stay `pip`-only, listed below.
 
 ### Operating system
@@ -217,10 +217,8 @@ pip install covvi-eci==1.1.6
 # Optional — YOLOv8 detector (only grasp_ml_pack with use_yolo:=true)
 pip install ultralytics
 
-# Optional — train the GraspQualityNet (src/grasp_ml_pack/scripts/train_grasp_model.py).
-# scikit-learn drives the 'rf' backend, torch the 'nn' one. models/ ships empty,
-# so anyone who wants the model has to train it.
-pip install scikit-learn torch
+# Optional — search for new grasps (src/grasp_ml_pack/scripts/search_grasps.py)
+pip install torch
 
 # Optional — regenerate the palpation TCP meshes/inertias from cad/**/*.step
 pip install cadquery-ocp

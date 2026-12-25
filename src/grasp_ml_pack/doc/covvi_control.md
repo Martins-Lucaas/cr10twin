@@ -16,13 +16,13 @@ juntas dela são de posição (`hand_pack/config/cr10_covvi_controllers.yaml`): 
 Gazebo põe o dedo no ângulo pedido, sem força, e ele empurra ou atravessa o
 objeto.
 
-### Plugin de mimic (tentativa sem uso)
+### Plugin de mimic (tentativa removida)
 
 O pacote `gazebo_mimic_plugin`, as funções `strip_mimic_joints_from_ros2_control` e
 `inject_mimic_joint_plugins` (`hand_pack/urdf_helpers.py`) e o arquivo
 `touch_pack/config/tactile_hand_controllers.yaml` faziam as falanges seguirem o
-dedo com força. Nenhum launch os usa: com os valores da época o modelo inteiro
-diverge.
+dedo com força. Nenhum launch os usava: com os valores da época o modelo inteiro
+diverge. Saíram do projeto em 25/12/2026 e continuam no git, no commit `08aa7ac`.
 
 A causa é o amortecimento e o ganho D, explícitos, com o passo de 4 ms do
 `research_lab.world`. Medido em 24/12/2026, com o braço e os 6 drivers presos:
@@ -36,7 +36,7 @@ A causa é o amortecimento e o ganho D, explícitos, com o passo de 4 ms do
 | 3 | 0,03 | 0,002 | 0 | 0,28 rad |
 | 40 | 0,2 | 0,002 | 0 | 0,56 rad |
 
-Para religar: p = 3, d = 0, damping ≤ 0,01 e friction 0 nas juntas mimic. Falta
+Para retomar: p = 3, d = 0, damping ≤ 0,01 e friction 0 nas juntas mimic. Falta
 testar a pega, e publicar as 26 juntas mimic por outro caminho, porque elas saem
 do `/joint_states`.
 
