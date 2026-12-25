@@ -1,5 +1,10 @@
-"""Nenhum teste lê ou grava o plano salvo da bancada (~/.config/touch_pack)."""
+"""Nenhum teste lê ou grava o plano salvo da bancada (~/.config/touch_pack), nem
+fala com o robô, a mão ou a simulação que estiverem ligados: domínio ROS próprio."""
+import os
+
 import pytest
+
+os.environ['ROS_DOMAIN_ID'] = str(215 + os.getpid() % 17)
 
 
 @pytest.fixture(autouse=True)

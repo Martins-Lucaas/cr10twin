@@ -7,8 +7,8 @@ Gazebo):
   * mão = caixas de colisão reais por falange + palma (hand_model.py)
   * punho/antebraço = anel de pontos atrás da base da mão (colide com objeto/mesa)
   * fases: pré-shape aberto → varredura de aproximação (sem tocar o objeto) →
-    fechamento incremental dedo a dedo, cada dedo PARA ao tocar (como o
-    PerfectGrasp) → métrica de fechamento de força (cone de atrito 2D).
+    fechamento incremental dedo a dedo, cada dedo PARA ao tocar → métrica de
+    fechamento de força (cone de atrito 2D).
 
 Parâmetros de um candidato (12), todos no frame da mão:
   p_h (3) centro do objeto · euler (ψ,e,ρ) orientação mão→mundo ·
@@ -173,7 +173,7 @@ class GraspSim:
             # no ponto final (d=0) a palma pode encostar; nas demais nada pode
             pen = (-gap).clamp(min=0)
             if d == 0.0:
-                pen = pen[:, 1:]                                      # ignora a palma
+                pen = pen[:, len(self.hand.palm):]                    # ignora a palma
             appr_pen = torch.maximum(appr_pen, pen.max(dim=-1).values)
             # antebraço/punho vs objeto
             wsdf = _cyl_sdf(self.wrist[None].expand(B, -1, -1), c, a_h, self.r, self.H)
@@ -200,9 +200,9 @@ class GraspSim:
         def _angle(pt):
             v = pt - c_fin
             return torch.atan2((v * e2).sum(-1), (v * e1).sum(-1))
-        pal = gap0[:, 0] < TOUCH_EPS
-        has[:, 5] = pal
-        ang[:, 5] = _angle(pt0[:, 0])
+        gpal, ip = gap0[:, self.hand.palm].min(dim=-1)
+        has[:, 5] = gpal < TOUCH_EPS
+        ang[:, 5] = _angle(pt0[torch.arange(B), ip])
         fb = self.hand.finger_boxes
         for s in range(1, N_CLOSE + 1):
             frac = s / N_CLOSE
@@ -213,8 +213,6 @@ class GraspSim:
             gap, pt = self._gap(C, Rb, c_fin, a_h)
             for i, f in enumerate(FINGERS):
                 idx = fb[f]
-                # só as falanges de dedo (não o chassi do polegar, estático no fechamento)
-                idx = [j for j in idx if not self.hand.names[j].endswith('chassis')]
                 g = gap[:, idx]
                 gmin, jm = g.min(dim=-1)
                 newly = (~stalled[:, i]) & (gmin < TOUCH_EPS)

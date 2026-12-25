@@ -3,9 +3,8 @@ cage_check.py — verifica geometria de "engaiolamento" antes do fechamento.
 
 Padrão da literatura de power-grasp top-down: antes de fechar a mão, os
 fingertips precisam estar AO REDOR do objeto, não pairando ACIMA dele.
-Se o fechamento é iniciado com os fingertips sobre o topo do objeto, o
-PerfectGrasp empurra a mão para baixo no objeto antes de o lag-detection
-disparar, ejetando ou esmagando o item.
+Se o fechamento é iniciado com os fingertips sobre o topo do objeto, os
+dedos fecham em cima dele, ejetando ou esmagando o item.
 
 Condição correta (top-down, palma virada para −Z):
 
@@ -14,12 +13,12 @@ Condição correta (top-down, palma virada para −Z):
   • ``r_tip ≥ object_radius − ε_pen`` (tip fora do cilindro horizontal
     com tolerância da pele — caso contrário já está penetrando)
   • ``r_tip ≤ object_radius + reach`` (tip dentro do alcance de
-    fechamento — senão close_until_contact nem toca o objeto)
+    fechamento — senão os dedos nem tocam o objeto)
 
 A função :func:`cage_status` retorna :class:`CageStatus`, com lista de
-violações se algo está fora. **Não aborta**: o caller (executor) loga
-warn e segue — FK aproximada pode produzir falsos-positivos, e melhor
-deixar o PerfectGrasp tentar do que parar prematuramente.
+violações se algo está fora. **Não aborta**: quem chama (o painel do
+hand_pack) loga warn e segue — FK aproximada pode produzir falsos-positivos,
+e melhor tentar do que parar prematuramente.
 
 Dedos cujo target primary ainda está próximo de ``HAND_LOWER[j]`` são
 ignorados (não estão engaiolando — ex.: Middle/Ring/Little durante

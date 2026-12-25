@@ -2,7 +2,7 @@
 hand_model.py — mão COVVI em LOTE (torch): caixas de colisão reais por falange.
 
 Usa as mesmas cadeias URDF de `kinematics._FINGER_CHAINS` (já validadas) e as
-caixas de colisão de `linear_covvi_hand_gazebo.urdf`. Tudo no frame hand_base_link
+caixas de `hand_colliders`, as mesmas do Gazebo. Tudo no frame hand_base_link
 (+y = dedos, +z = frente da palma / sentido de aproximação).
 
 Ordem dos drivers: Thumb, Index, Middle, Ring, Little, Rotate.
@@ -12,31 +12,13 @@ from __future__ import annotations
 import numpy as np
 import torch
 
-from ..kinematics import _FINGER_CHAINS, HAND_LOWER
+from ..hand_colliders import _THUMB_BAR, GRIP_LINKS, HAND_BOXES, LINK_CHAIN
+from ..kinematics import _FINGER_CHAINS, HAND_LOWER, _make_T
 
 DRIVERS = ('Thumb', 'Index', 'Middle', 'Ring', 'Little', 'Rotate')
 FINGERS = ('Thumb', 'Index', 'Middle', 'Ring', 'Little')
 LOWER = torch.tensor([HAND_LOWER[d] for d in DRIVERS], dtype=torch.float32)
 UPPER = torch.ones(6)
-
-# (nome, dedo|None, k = nº de passos da cadeia que movem o elo, centro, tamanho)
-# Fonte: <collision> de linear_covvi_hand_gazebo.urdf. Palma = cubo 8 cm na
-# origem de base_link (é a colisão REAL da palma no Gazebo). thumb_chassis: bbox
-# do STL (right_thumb_chassis.STL).
-_BOXES = [
-    ('palm',          None,     0, (0, 0, 0),                    (0.08, 0.08, 0.08)),
-    ('thumb_chassis', 'Thumb',  1, (0.0348, 0.0273, 0.0120),     (0.0356, 0.0472, 0.0244)),
-    ('thumb_prox',    'Thumb',  2, (0.0655, 0.0440, 0.0097),     (0.0485, 0.0537, 0.0216)),
-    ('thumb_dist',    'Thumb',  3, (0.0986, 0.0732, 0.0096),     (0.0324, 0.0332, 0.0210)),
-    ('index_prox',    'Index',  1, (0.0225, 0.1031, -0.0188),    (0.0145, 0.0425, 0.0205)),
-    ('index_dist',    'Index',  2, (0.0265, 0.1374, -0.0080),    (0.0166, 0.0380, 0.0275)),
-    ('middle_prox',   'Middle', 1, (0.0028, 0.1083, -0.0194),    (0.0146, 0.0461, 0.0207)),
-    ('middle_dist',   'Middle', 2, (0.0045, 0.1445, -0.0088),    (0.0172, 0.0378, 0.0289)),
-    ('ring_prox',     'Ring',   1, (-0.0166, 0.1072, -0.0148),   (0.0144, 0.0444, 0.0206)),
-    ('ring_dist',     'Ring',   2, (-0.0172, 0.1424, -0.0045),   (0.0158, 0.0379, 0.0278)),
-    ('little_prox',   'Little', 1, (-0.0333, 0.0929, -0.0092),   (0.0143, 0.0367, 0.0179)),
-    ('little_dist',   'Little', 2, (-0.0361, 0.1196, -0.0008),   (0.0161, 0.0293, 0.0254)),
-]
 
 
 def _T12(m) -> torch.Tensor:
@@ -78,12 +60,16 @@ class HandModel:
         for f in FINGERS:
             for k in range(1, len(self.chains[f]) + 1):
                 self._T0[(f, k)] = torch.linalg.inv(self._chain(f, k, z)[0])
-        self.names = [b[0] for b in _BOXES]
-        self.nb = len(_BOXES)
-        self.c0 = torch.tensor([b[3] for b in _BOXES], dtype=self.dt, device=self.dev)
-        self.half = torch.tensor([b[4] for b in _BOXES], dtype=self.dt, device=self.dev) / 2
-        self.finger_of = [b[1] for b in _BOXES]
-        self.finger_boxes = {f: [i for i, b in enumerate(_BOXES) if b[1] == f] for f in FINGERS}
+        self.half = torch.tensor([b[3] for b in HAND_BOXES],
+                                 dtype=self.dt, device=self.dev) / 2
+        self.T0_box = torch.tensor(np.stack([_make_T(b[2], b[4]) for b in HAND_BOXES]),
+                                   dtype=self.dt, device=self.dev)
+        self.palm = [i for i, b in enumerate(HAND_BOXES) if b[1] == 'hand_base_link']
+        # Caixas que se movem ao fechar cada dedo (o chassi do polegar só gira
+        # com o Rotate).
+        self.finger_boxes = {f: [i for i, b in enumerate(HAND_BOXES)
+                                 if b[1].startswith(f.lower())
+                                 and b[1] != 'thumb_chassis'] for f in FINGERS}
         # 27 pontos por caixa (centro, 8 cantos, 6 faces, 12 arestas) — em coords unitárias
         u = []
         for sx in (-1, 0, 1):
@@ -99,18 +85,24 @@ class HandModel:
             T = T @ M.to(drv.device) @ _rot(axis.to(drv.device), q)
         return T
 
+    def _link(self, link: str, drv: torch.Tensor) -> torch.Tensor:
+        """Pose do elo (B,4,4), como hand_colliders._link_pose."""
+        if link == 'hand_base_link':
+            return torch.eye(4, dtype=self.dt, device=drv.device).expand(len(drv), 4, 4)
+        if link == 'thumb_link':
+            p, axis, mult = _THUMB_BAR
+            T = torch.eye(4, dtype=self.dt, device=drv.device)
+            T[:3, 3] = torch.tensor(p, dtype=self.dt)
+            R = _rot(torch.tensor(axis, dtype=self.dt, device=drv.device), mult * drv[:, 0])
+            return self._link('thumb_chassis', drv) @ T @ R @ torch.linalg.inv(T)
+        f, k = LINK_CHAIN[link]
+        return self._chain(f, k, drv) @ self._T0[(f, k)].to(drv.device)
+
     def box_poses(self, drv: torch.Tensor):
         """drv (B,6) → centros (B,NB,3), rotações (B,NB,3,3)."""
-        B = drv.shape[0]
-        C = self.c0.expand(B, -1, -1).clone()
-        R = torch.eye(3, dtype=self.dt, device=drv.device).expand(B, self.nb, 3, 3).clone()
-        for i, (_, f, k, _, _) in enumerate(_BOXES):
-            if f is None:
-                continue
-            L = self._chain(f, k, drv) @ self._T0[(f, k)].to(drv.device)
-            R[:, i] = L[:, :3, :3]
-            C[:, i] = (L[:, :3, :3] @ self.c0[i]) + L[:, :3, 3]
-        return C, R
+        links = {link: self._link(link, drv) for link in GRIP_LINKS}
+        T = torch.stack([links[b[1]] for b in HAND_BOXES], 1) @ self.T0_box.to(drv.device)
+        return T[..., :3, 3], T[..., :3, :3]
 
     def box_points(self, C, R):
         """Pontos de superfície/vol. de cada caixa: (B,NB,27,3)."""

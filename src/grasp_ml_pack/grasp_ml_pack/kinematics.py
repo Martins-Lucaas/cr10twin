@@ -22,6 +22,7 @@ API pública:
     jacobian(q)                     → J 6×6
     manipulability(q)               → float ∈ [0, ∞)
     inverse_kinematics(p, av)       → (q, ok)
+    ik_flange(R, p, seed)           → [q, ...] todos os ramos da pose completa
     reach_margin(q)                 → float ∈ [0, 1]
     singularity_distances(q)        → (shoulder, elbow, wrist)
     finger_fk(driver_angle, ...)    → [x, 0, z] ponta do dedo
@@ -441,6 +442,71 @@ def inverse_kinematics(
 
 
 # Métricas de qualidade cinemática
+
+# IK de pose completa em lote: resolve todas as sementes de uma vez (~20 ms) e
+# devolve TODOS os ramos, para o chamador escolher pela folga. inverse_kinematics
+# acima só recebe o vetor de abordagem e devolve um ramo.
+_T_ORIGINS = np.stack([_make_T(xyz, rpy) for xyz, rpy in _URDF_ORIGINS])
+_IK_SEEDS = np.random.default_rng(0).uniform(
+    [-math.pi, -2.2, -2.3, -math.pi, -math.pi, -math.pi],
+    [math.pi, 1.2, 2.3, math.pi, math.pi, math.pi], (96, 6))
+
+
+def fk_links(Q: np.ndarray) -> np.ndarray:
+    """Pose dos elos 1..6 na base do robô para N configurações: (N,6,4,4)."""
+    Q = np.atleast_2d(Q)
+    T = np.broadcast_to(np.eye(4), (len(Q), 4, 4))
+    out = []
+    for i in range(6):
+        c, s = np.cos(_JOINT_AXIS_SIGN[i] * Q[:, i]), np.sin(_JOINT_AXIS_SIGN[i] * Q[:, i])
+        Rz = np.zeros((len(Q), 4, 4))
+        Rz[:, 0, 0] = Rz[:, 1, 1] = c
+        Rz[:, 0, 1], Rz[:, 1, 0] = -s, s
+        Rz[:, 2, 2] = Rz[:, 3, 3] = 1.0
+        T = T @ _T_ORIGINS[i] @ Rz
+        out.append(T)
+    return np.stack(out, 1)
+
+
+def ik_flange(R: np.ndarray, p: np.ndarray, seed: np.ndarray | None = None
+              ) -> list[np.ndarray]:
+    """Juntas que levam o flange (Link6) à pose (R, p) na base do robô.
+
+    Sem `seed`: todos os ramos (até 8), com cada junta em ±180°. Com `seed`: só
+    a solução contínua a ela (lista de 0 ou 1). Newton amortecido em lote.
+    """
+    Q = _IK_SEEDS.copy() if seed is None else np.atleast_2d(np.array(seed, float))
+    sign = np.array(_JOINT_AXIS_SIGN)
+    for _ in range(40 if seed is None else 12):
+        links = fk_links(Q)
+        T = links[:, 5]
+        E = R @ np.swapaxes(T[:, :3, :3], 1, 2)
+        w = np.stack([E[:, 2, 1] - E[:, 1, 2], E[:, 0, 2] - E[:, 2, 0],
+                      E[:, 1, 0] - E[:, 0, 1]], 1) / 2
+        sn = np.linalg.norm(w, axis=1)
+        th = np.arccos(np.clip((np.trace(E, axis1=1, axis2=2) - 1) / 2, -1, 1))
+        w *= np.where(sn > 1e-9, th / np.maximum(sn, 1e-9), 1.0)[:, None]
+        z = links[:, :, :3, 2] * sign[None, :, None]
+        J = np.concatenate([np.cross(z, T[:, None, :3, 3] - links[:, :, :3, 3]), z], 2)
+        JT, J = J, np.swapaxes(J, 1, 2)
+        e = np.concatenate([p - T[:, :3, 3], w], 1)[:, :, None]
+        dq = (JT @ np.linalg.solve(J @ JT + 1e-5 * np.eye(6), e))[:, :, 0]
+        Q = Q + dq * np.minimum(1.0, 0.5 / np.maximum(np.abs(dq).max(1), 1e-9))[:, None]
+    T = fk_links(Q)[:, 5]
+    ok = ((np.linalg.norm(T[:, :3, 3] - p, axis=1) < 1e-4)
+          & (np.abs(T[:, :3, :3] - R).max((1, 2)) < 1e-3))
+    out: list[np.ndarray] = []
+    for q in Q[ok]:
+        if seed is None:
+            q = (q + math.pi) % (2 * math.pi) - math.pi
+        # J3 não dá a volta: fora do curso não é outro ramo, é impossível.
+        if abs(q[2]) > JOINT_MAX[2] or np.abs(q).max() > 2 * math.pi:
+            continue
+        if not any(np.abs((q - o + math.pi) % (2 * math.pi) - math.pi).max() < 0.02
+                   for o in out):
+            out.append(q)
+    return out
+
 
 def reach_margin(q: np.ndarray) -> float:
     """Margem de alcance [0, 1]: quão longe está da fronteira exterior do workspace."""

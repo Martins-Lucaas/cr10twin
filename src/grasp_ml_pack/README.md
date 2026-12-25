@@ -12,18 +12,21 @@ Main package of the **biomedical manufacturing cell**. It integrates computer-vi
 
 ## Objects and grasps
 
-| Object | Gazebo color | Grasp type | Destination |
+| Object | Size | Gazebo color | Destination |
 |---|---|---|---|
-| **Vial** (`frasco`) | Amber/orange (`H=8-26, S>120, V>80`) | Palm Grip | Box 1 — red |
-| **Tube** (`tubo`) | Rich blue (`H=100-135, S>80, V>50`) | Claw Grip | Box 2 — green |
-| **Ampoule** (`ampola`) | Bright green (`H=38-85, S>110, V>80`) | Fingertip Grip | Box 3 — blue |
+| **Vial** (`frasco`) | Ø50 × 90 mm, 80 g | Amber/orange | Box 1 — red |
+| **Tube** (`tubo`) | Ø24 × 120 mm, 25 g | Rich blue | Box 2 — green |
+| **Ampoule** (`ampola`) | Ø10 × 75 mm, 8 g | Bright green | Box 3 — blue |
+
+One grasp works for all three: palm vertical, thumb down and already opposed,
+fingers pointing away from the robot base. The object enters through the mouth
+of the open hand, the arm moves sideways until it rests against the palm, and
+the five fingers close.
 
 <p align="center">
-  <img src="../../images/simulacao/palmGrip.png" width="32%" alt="Palm Grip — vial grasp"/>
-  <img src="../../images/simulacao/claw.png" width="32%" alt="Claw Grip — tube grasp"/>
-  <img src="../../images/simulacao/fingertip.png" width="32%" alt="Fingertip Grip — ampoule grasp"/>
+  <img src="../../images/simulacao/pega_frasco_tubo_ampola.jpg" width="92%" alt="Gazebo: vial, tube and ampoule in three moments of the grasp — inside the open hand, with the hand closed, and lifted"/>
 </p>
-<p align="center"><em>COVVI hand grasp types: <strong>Palm Grip</strong> (vial) · <strong>Claw Grip</strong> (tube) · <strong>Fingertip Grip</strong> (ampoule).</em></p>
+<p align="center"><em>Vial, tube and ampoule in Gazebo: inside the open hand, hand closed, and lifted. The objects are held by contact and friction alone.</em></p>
 
 <p align="center">
   <img src="../../images/simulacao/conveyor_cell_gazebo_closeup_bins.png" width="72%" alt="Gazebo close-up of the cell: conveyor with the pick station and the three destination bins in red, green and blue"/>
@@ -43,7 +46,7 @@ RGB camera (Gazebo)
 [object_detector]  — HSV (sim) or YOLOv8 (real) → bounding box + 3D position
   │ /detected_objects (Detection2DArray)
   ▼
-[grasp_executor]   — picks grip + bin → IK → runs the F1-F7 cycle
+[grasp_executor]   — plans the grasp, moves arm and hand, checks every step
   │ /conveyor/retreat
   ▼
 [conveyor_controller] — spawns/deletes objects through Gazebo services
@@ -54,9 +57,9 @@ RGB camera (Gazebo)
 ```
 
 <p align="center">
-  <img src="../../images/gui/gui_cell_tab_with_pick_camera.png" width="92%" alt="manual_control Cell tab beside Gazebo, with the Pick Station camera window showing the tube detected and labelled with its confidence score"/>
+  <img src="../../images/gui/manual_control_celula.png" width="80%" alt="manual_control Cell tab during a grasp: phase lights, pick buttons for the three objects, delivery button and cell monitor"/>
 </p>
-<p align="center"><em>The <strong>Cell</strong> tab of <code>manual_control</code> next to Gazebo. The <em>Pick Station</em> camera window shows the live detection — here the <code>tubo</code> bounded and scored — while the cell monitor reports what the conveyor holds and what the camera sees.</em></p>
+<p align="center"><em>The <strong>Cell</strong> tab of <code>manual_control</code> while the arm lifts the ampoule: finished phases in green, the current one in amber.</em></p>
 
 ---
 
@@ -87,6 +90,9 @@ attaches with `Rx(+90°)` (URDF), so that the finger direction coincides with
 2. Analytic wrist: extracts q4–q6 with both signs of q5.
 3. Decoupled DLS refinement: 4 cycles (3-DOF arm DLS + analytic wrist recomputation) plus 100 iterations of 6-DOF DLS with adaptive λ.
 4. Branch locking: rejects solutions with `|Δj1| > 60°` or `|Δj2| > 60°` relative to the seed.
+
+The cell uses `ik_flange(R, p, seed)` instead: it takes the full flange pose and
+returns every branch, or only the one continuous with `seed`.
 
 Joint limits (URDF):
 ```
@@ -130,65 +136,29 @@ import numpy as np; q=np.array([.3,-.3,-1.3,-1.4,.4,.1]); T=forward_kinematics(q
 qs,ok=inverse_kinematics(T[:3,3],T[:3,2],q_seed=q); print('ok',ok)"
 ```
 
-> Note: `scripts/test_kinematics.py` is out of date (it imports `DH_CR10`, which
-> was removed in the refactor to the URDF convention) and fails — use the round
-> trip above until the script is fixed.
-
 ---
 
-## Grasp cycle (F1–F7)
+## Grasp cycle
 
-| Phase | Action | Type |
-|---|---|---|
-| F1 | HOME → APPROACH (60 mm above the pick, hand open) | Joint |
-| F1.5 | Per-object hand pre-shape | Hand |
-| F1.55 | Tube only — step-aside −X 50 mm | Cartesian |
-| F1.6 | APPROACH → PICK (descent with the hand pre-shaped) | Joint |
-| F2:CAGE | Cage check: validates fingertip geometry against the object AABB | Check |
-| F2 | `PerfectGrasp.close_until_contact` — incremental closing with lag detection | Hand |
-| F3 | Lift with the object (+22 cm) | Joint |
-| F4 | Lateral transit through via_box (`z=1.15 m`) | Cartesian |
-| F5 | Descent → approach_box | Cartesian |
-| F6 | Release above the bin → `/conveyor/retreat` | Cartesian |
-| F7 | Return HOME | Cartesian |
+| Phase | Action |
+|---|---|
+| `APPROACH` | Open the hand and go 17 cm above the grasp, along a path checked against the cell |
+| `DESCEND` | Go straight down, with the object entering the open hand |
+| `ENGAGE` | Move sideways until the object is against the palm |
+| `GRASPING` | Close the five fingers; each phalanx stops on the object, with limited force |
+| `LIFTING` | Go up 17 cm and check that the object came along |
+| `TRANSIT` | Carry it to above its bin |
+| `PLACING` | Release, check that it fell inside the bin, call `/conveyor/retreat` |
+| `HOMING` | Return HOME |
 
-<p align="center">
-  <img src="../../images/simulacao/gazebo_arm_above_pick_station.png" width="47%" alt="Gazebo: the CR10 with the COVVI hand positioned above the pick station before descending"/>
-  <img src="../../images/simulacao/gazebo_arm_descending_to_object.png" width="47%" alt="Gazebo: the arm descending toward the object with the hand already pre-shaped"/>
-</p>
-<p align="center"><em><strong>F1</strong> — APPROACH, 60 mm above the pick with the hand open (left) → <strong>F1.6</strong> — descent to PICK with the hand already pre-shaped (right).</em></p>
+A grasp that fails is tried once more, at the object's current position. After
+that the cycle ends with the reason in `/cell/status`, the hand open and the arm
+at HOME. `/cell/stop` stops in place and keeps the object in the hand.
 
-**PerfectGrasp:** ramps at 0.06 rad / 100 ms; detects contact when `lag = commanded − actual > 0.04 rad` for 2 ticks; freezes the finger on contact. Prevents ejecting the object.
-
-**Cage check** (`cage_check.py`): validates fingertip_z and r_tip against the object AABB. Non-fatal — it logs a warning if invalid, and PerfectGrasp still runs.
-
-### Pick target (dynamic IK + collision)
-
-`grasp_executor` solves the poses **at the object's real position** read from
-`/gazebo/model_states` (`_solve_grasp_poses_at`); the TCP targets
-(`PICK_TCP_WORLD` in `poses.py`) are computed from the hand's real
-`grasp_center`. The poses cached in `poses.py` serve as a **seed** and a
-**fallback** (regenerate them with `GRASP_RECOMPUTE_POSES=1` +
-`recompute_and_print_poses`).
-
-The PICK is solved **with collision checking that tolerates only `belt_surface`**
-(the thin slab on top of the conveyor where the object rests — not a real
-obstacle for the wrist that has to pick it up); the solid `belt_frame` structure
-is still checked. Without a safe solution, the executor falls back to the
-known-good cached pose instead of executing a bad IK branch.
-
-> **Tube (lateral grasp):** with the corrected geometry, the only branch that
-> reaches the tube center sinks the flange ~2 mm into `belt_frame`, so the tube
-> runs on the **safe fallback** (cached pose). Adjust the clearance/height of
-> the lateral approach and validate it in Gazebo before regenerating the tube
-> pose. The vial and the ampoule (top-down) use the corrected dynamic IK
-> normally.
-
-<p align="center">
-  <img src="../../images/simulacao/gazebo_hand_lateral_approach_a.png" width="47%" alt="Gazebo close-up of the COVVI hand approaching the conveyor from the side"/>
-  <img src="../../images/simulacao/gazebo_hand_lateral_approach_b.png" width="47%" alt="Second view of the hand in the lateral approach, near the conveyor frame"/>
-</p>
-<p align="center"><em>The <strong>lateral approach</strong> used for the tube. It is this branch that brings the flange within ~2 mm of <code>belt_frame</code>, which is why the tube runs on the cached fallback pose.</em></p>
+The plan is in `grasp_strategy.py` and the hand's collision boxes in
+`hand_colliders.py`. The reasons behind them, the test results and what still
+has to be checked on the real hand are in
+[`doc/estrategia_de_pega.md`](doc/estrategia_de_pega.md) (Portuguese).
 
 ---
 
@@ -211,9 +181,9 @@ It is ready when the terminal shows:
 | Argument | Default | Effect |
 |---|---|---|
 | `use_yolo` | `false` | Enables the YOLOv8 detector (requires `pip install ultralytics`) |
-| `no_gui` | `false` | Does not start `gui_control` |
-| `autonomous` | `false` | `pipeline` runs advance→detect→execute in a loop |
-| `sim_only` | `true` | `false` disables the simulated part of the conveyor |
+| `no_gui` | `false` | `true`: does not open the `manual_control` panel |
+| `autonomous` | `false` | `true`: `pipeline` brings, picks and delivers the three objects by itself |
+| `sim_only` | `true` | `false`: object class and position come from the camera only, and the conveyor does not spawn objects |
 
 ```bash
 ros2 launch grasp_ml_pack conveyor_cell.launch.py no_gui:=true autonomous:=true
@@ -230,37 +200,41 @@ ros2 run grasp_ml_pack object_detector      # object detector only
 ros2 run grasp_ml_pack grasp_executor       # pick-place cycle executor only
 ros2 run grasp_ml_pack conveyor_controller  # conveyor controller only
 ros2 run grasp_ml_pack pipeline             # status orchestrator/aggregator only
+ros2 run grasp_ml_pack grasp_sense          # contact signals of the real hand (not in the launch)
 
 # GUIs
-ros2 run grasp_ml_pack gui_control      # default GUI: conveyor + grasp
-ros2 run grasp_ml_pack manual_control   # per-joint sliders + ECI grips (CRStudio-style, 3 tabs)
+ros2 run grasp_ml_pack manual_control   # the panel the launch opens: arm, hand and cell tabs
+ros2 run grasp_ml_pack gui_control      # smaller panel: conveyor and grasp buttons
 ```
 
-### Tuning and test scripts
-
-Run with `python` from inside the built workspace:
+### Tests
 
 ```bash
-python src/grasp_ml_pack/scripts/test_kinematics.py   # validates FK/IK for the 3 objects
-python src/grasp_ml_pack/scripts/test_9cycles.py      # stress test: 9 consecutive cycles
-python src/grasp_ml_pack/scripts/tune_descent.py      # interactive tuning of the descent phase
-python src/grasp_ml_pack/scripts/tune_rotate.py       # wrist orientation tuning (joint6)
+cd src/grasp_ml_pack && python3 -m pytest test        # no Gazebo needed, ~1 min
+```
+
+With the cell running (`no_gui:=true`), from the workspace root:
+
+```bash
+python3 src/grasp_ml_pack/scripts/test_9cycles.py     # 9 cycles, 3 per object
 ```
 
 ### `manual_control` GUI
 
-- 6 arm sliders (joint1–joint6, in degrees, with URDF limits)
-- 6 hand sliders (Thumb/Index/Middle/Ring/Little/Rotate)
-- Precomputed pose buttons (Pick vial/tube/ampoule)
-- Project grasp buttons (Palm/Claw/Fingertip → Gazebo)
-- 14 native ECI grips (Tripod/Power/Trigger/Prec.Open/...) → Gazebo + real hand
-- **Real Hand** toggle — enables sending commands to the physical hand over ECI
+- **Arm** (`Jog (Braço)`): one slider per joint, in degrees. A slider moves only
+  its own joint, from where the arm is. *Home* and *Above the object* go through
+  the executor, along a free path.
+- **Hand** (`Mão COVVI`): one slider per digit (0 = open, 200 = closed), the
+  project grasps, extra poses and the 14 native ECI grips.
+- **Cell** (`Célula`): place an object, pick, deliver, step by step, abort.
+- **E-STOP** and **Abortar** stop the executor, the arm and the real hand where
+  they are. They do not open the hand or go HOME.
+- While the executor is moving, manual arm and hand commands are refused.
 
 <p align="center">
-  <img src="../../images/gui/gui_jog_tab_full.png" width="47%" alt="manual_control Arm Jog tab: six joint sliders in degrees with URDF limits, and the precomputed pose buttons"/>
-  <img src="../../images/gui/gui_hand_tab_full.png" width="47%" alt="manual_control COVVI Hand tab: six digit sliders, the three project grasp buttons and the 14 built-in ECI grips"/>
+  <img src="../../images/gui/manual_control_braco.png" width="47%" alt="manual_control arm tab: six joint sliders in degrees, base poses and buttons to go above each object"/>
+  <img src="../../images/gui/manual_control_mao.png" width="47%" alt="manual_control hand tab: six digit sliders, project grasps, extra poses and native ECI grips"/>
 </p>
-<p align="center"><em>Left: the <strong>Arm Jog</strong> tab (<code>Jog (Braço)</code>) — per-joint sliders with the URDF limits shown, plus Home/Vertical/Extended poses. Right: the <strong>COVVI Hand</strong> tab (<code>Mão COVVI</code>) — the six digits (0 = open, 200 = closed), the three project grasps and the 14 built-in ECI grips. The GUI labels are in Portuguese.</em></p>
 
 Custom ECI prefix:
 ```bash
@@ -280,9 +254,13 @@ ros2 run grasp_ml_pack manual_control --ros-args -p eci_prefix:=/my/hand
 | `/conveyor/retreat` | `std_srvs/Trigger` | Removes the current object |
 | `/conveyor/reset` | `std_srvs/Trigger` | Restarts the sequence |
 | `/conveyor/spawn_{frasco,tubo,ampola}` | `std_srvs/Trigger` | Specific spawn |
-| `/cell/execute_grasp` | `std_srvs/Trigger` | Triggers the F1–F7 cycle |
-| `/cell/go_home` | `std_srvs/Trigger` | Sends the arm home |
-| `/cell/status` | `std_msgs/String` JSON | Executor state |
+| `/cell/execute_grasp` | `std_srvs/Trigger` | Picks what is at the station and delivers it |
+| `/cell/{approach,hover,pick}_{frasco,tubo,ampola}` | `std_srvs/Trigger` | Go above it / down to it with the hand open / pick and hold it |
+| `/cell/deliver` | `std_srvs/Trigger` | Delivers what is in the hand |
+| `/cell/{go_home,open_hand,close_hand}` | `std_srvs/Trigger` | Arm home; hand only |
+| `/cell/stop` | `std_srvs/Trigger` | Stops in place |
+| `/cell/step_by_step`, `/cell/next_phase` | `std_srvs/SetBool`, `std_srvs/Trigger` | Wait for the operator before each phase |
+| `/cell/status` | `std_msgs/String` JSON | Executor state (fields in `grasp_executor.py`) |
 | `/cr10_group_controller/joint_trajectory` | `trajectory_msgs/JointTrajectory` | Arm commands |
 | `/hand_position_controller/joint_trajectory` | `trajectory_msgs/JointTrajectory` | Simulated hand commands |
 | `/covvi/hand/SetCurrentGrip` | `covvi_interfaces/srv/SetCurrentGrip` | (Real) Native grip |
@@ -361,12 +339,12 @@ ros2 service call /covvi/hand/SetHandPowerOff covvi_interfaces/srv/SetHandPowerO
 
 > **Warning:** always go through `SetHandPowerOff` before cutting the power supply — this avoids a firmware protection state.
 
-### Using Real Hand from the GUI
+### Using the real hand from the GUI
 
 1. Start the cell: `ros2 launch grasp_ml_pack conveyor_cell.launch.py no_gui:=true`
 2. Open: `ros2 run grasp_ml_pack manual_control`
-3. Click **Real Hand: OFF** to enable mirroring
-4. Sliders → `SetDigitPosn` with a 150 ms debounce; ECI grips → `SetCurrentGrip`
+3. Type the hand's IP and click **Conectar**, then **ECI OFF** and **PWR OFF** to turn both on
+4. Sliders send `SetDigitPosn`; ECI grips send `SetCurrentGrip`; during a cycle the real hand repeats what the executor sends to the simulated one
 
 ---
 
@@ -376,7 +354,7 @@ ros2 service call /covvi/hand/SetHandPowerOff covvi_interfaces/srv/SetHandPowerO
 |---|---|---|
 | `ping 192.168.1.123` does not reply | The PC's IP is outside the subnet | `sudo ip addr add 192.168.1.10/24 dev <iface>` |
 | ECI server stuck at `Connecting...` | Hand powered off or another process is connected | `pkill -f covvi_hand_driver` and power-cycle the hand |
-| `Real Hand: ON` but grips do not arrive | The server is not on `/covvi/hand` | `ros2 service list \| grep covvi`; check `eci_prefix` |
+| `ECI ON` but grips do not arrive | The server is not on `/covvi/hand` | `ros2 service list \| grep covvi`; check `eci_prefix` |
 | `ModuleNotFoundError: covvi_interfaces` | `eci_ros-main` not built | `colcon build --packages-select covvi_interfaces && source install/setup.bash` |
 | Gazebo freezes when a trajectory is sent | Controller not active | `ros2 control list_controllers` — check for `active` |
 | Hand shakes when it receives a grip | Motor unpowered | `SetHandPowerOn` before the first command |

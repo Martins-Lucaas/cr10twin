@@ -7,7 +7,7 @@ package_name = 'grasp_ml_pack'
 setup(
     name=package_name,
     version='0.2.0',
-    packages=['grasp_ml_pack'],
+    packages=['grasp_ml_pack', 'grasp_ml_pack.ml'],
     data_files=[
         ('share/ament_index/resource_index/packages',
             ['resource/' + package_name]),
@@ -23,6 +23,7 @@ setup(
     ],
     install_requires=['setuptools'],
     zip_safe=True,
+    tests_require=['pytest'],  # sem isto o colcon cai no unittest e roda 0 testes
     maintainer='Lucas Martins',
     maintainer_email='lucaspmartins14@gmail.com',
     description='Conveyor cell pick-and-sort system — CR10 + COVVI Hand',

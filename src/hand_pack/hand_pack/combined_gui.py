@@ -108,9 +108,7 @@ HAND_GRIPS_FRAC = {
         'Thumb': 0.69, 'Index': 0.78, 'Middle': 0.78,
         'Ring':  0.75, 'Little': 0.69, 'Rotate': 0.25,
     },
-    # Claw e Fingertip: posições MÁXIMAS de fechamento, equivalentes a
-    # slider 0..200 dividido por 200 (mesmo target em rad que o cell
-    # pick-and-place em grasp_ml_pack/poses.py).
+    # Claw e Fingertip: posições MÁXIMAS de fechamento.
     'Claw Grip (tubo)': {
         'Thumb': 0.375, 'Index': 0.375, 'Middle': 0.40,
         'Ring':  0.41,  'Little': 0.435, 'Rotate': 1.00,
@@ -502,9 +500,8 @@ class CombinedControlGUI(Node):
             command=lambda: self._hand_preset(HAND_SLIDER_MAX // 2),
         ).pack(side='left', padx=3)
 
-        # Configurações de preensão para os 3 objetos farmacêuticos. Aplica
-        # HAND_CONFIGS do projeto, idêntico ao que o executor automático usa
-        # em ciclo.
+        # Configurações de preensão para os 3 objetos farmacêuticos. O ciclo
+        # automático (grasp_ml_pack) não as usa: pega os três do mesmo jeito.
         sep = tk.Label(body, text='—— Preensões do Projeto ——',
                        font=('Arial', 9, 'italic'),
                        bg=PANEL_BG, fg=TEXT_DIM)

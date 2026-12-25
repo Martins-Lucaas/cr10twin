@@ -10,7 +10,7 @@ Inicia:
        object_detector   — visão (HSV ou YOLOv8)
        grasp_executor    — pick-and-place determinístico
        conveyor_controller — controle da esteira via Gazebo spawn/delete
-       gui_control_node  — painel de operação Tkinter
+       manual_control    — painel de operação Tkinter
        conveyor_pipeline — orquestrador / status aggregator
 
 Uso:
@@ -25,11 +25,8 @@ import re
 import xacro
 
 from ament_index_python.packages import get_package_share_directory
-from hand_pack.urdf_helpers import (
-    clamp_hand_joint_limits,
-    inject_visual_skin_layer,
-    INTER_FINGER_COLLISION_LINKS,
-)
+from grasp_ml_pack.hand_colliders import GRIP_LINKS, apply_hand_colliders
+from hand_pack.urdf_helpers import clamp_hand_joint_limits, inject_visual_skin_layer
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, RegisterEventHandler
 from launch.conditions import UnlessCondition
@@ -55,7 +52,13 @@ def _fix_virtual_link_inertia(urdf_body: str) -> str:
         '<inertia ixx="1e-5" ixy="0.0" ixz="0.0" iyy="1e-5" iyz="0.0" izz="1e-5"/>'
         '</inertial>'
     )
-    return re.sub(phantom_inertial, minimal_inertial, urdf_body, flags=re.DOTALL)
+    urdf_body = re.sub(phantom_inertial, minimal_inertial, urdf_body, flags=re.DOTALL)
+    # Falanges (elos *_l1, filhos das juntas comandadas): inércia do motor com
+    # redutor vista pela junta. Só com 1e-5, 1 N·m muda a velocidade do dedo em
+    # 100 rad/s a cada passo, e ele treme contra o objeto até sacudir o braço.
+    return re.sub(r'<link\s+name="_\w+_l1"\s*>.*?</link>',
+                  lambda m: m.group(0).replace('"1e-5"', '"2e-3"'),
+                  urdf_body, flags=re.DOTALL)
 
 
 def _stabilize_hand_joints(urdf_body: str) -> str:
@@ -83,60 +86,6 @@ def _stabilize_hand_joints(urdf_body: str) -> str:
     return re.sub(r'<joint\b[^>]*>.*?</joint>', _patch, urdf_body, flags=re.DOTALL)
 
 
-def _inject_skin_layer(urdf_body: str) -> str:
-    """Injeta uma camada de "pele" macia ao redor de cada falange da mão."""
-    _SKIN_INFLATE_M = 0.003   # 3mm de pele por face (6mm de aumento total/eixo)
-
-    # 1) Box-collisions de falanges — inflar e duplicar
-    finger_link_pat = re.compile(
-        r'(<link\s+name="(?:thumb|index|middle|ring|little)_(?:proximal|distal)"[^>]*>'
-        r'.*?</link>)',
-        re.DOTALL)
-
-    box_coll_pat = re.compile(
-        r'(<collision>\s*<geometry>\s*<box\s+size="([^"]+)"\s*/>\s*</geometry>'
-        r'\s*<origin\s+xyz="([^"]+)"\s+rpy="([^"]+)"\s*/>\s*</collision>)',
-        re.DOTALL)
-
-    def _patch_finger_link(m: re.Match) -> str:
-        link_xml = m.group(0)
-
-        def _patch_collision(cm: re.Match) -> str:
-            original = cm.group(1)
-            sizes = [float(s) for s in cm.group(2).split()]
-            xyz   = cm.group(3)
-            rpy   = cm.group(4)
-            inflated = ' '.join(
-                f'{s + 2 * _SKIN_INFLATE_M:.5f}' for s in sizes)
-            skin = (
-                f'\n        <collision name="skin">'
-                f'<geometry><box size="{inflated}"/></geometry>'
-                f'<origin xyz="{xyz}" rpy="{rpy}"/>'
-                f'</collision>'
-            )
-            return original + skin
-
-        return box_coll_pat.sub(_patch_collision, link_xml, count=1)
-
-    urdf_body = finger_link_pat.sub(_patch_finger_link, urdf_body)
-
-    # 2) Palma (lisa) — usa colisão de malha; adiciona box-skin aproximado
-    # ao redor da palma.
-    palm_skin = (
-        '\n        <collision name="palm_skin">'
-        '<geometry><box size="0.085 0.092 0.045"/></geometry>'
-        '<origin xyz="0 0.046 0" rpy="0 0 0"/>'
-        '</collision>'
-    )
-    urdf_body = re.sub(
-        r'(<link\s+name="lisa">.*?<collision>\s*<geometry>\s*<mesh\b[^>]*?/>'
-        r'\s*</geometry>\s*<origin\b[^>]*?/>\s*</collision>)',
-        lambda m: m.group(1) + palm_skin,
-        urdf_body, count=1, flags=re.DOTALL)
-
-    return urdf_body
-
-
 def _build_robot_urdf():
     hand_pack_share = get_package_share_directory('hand_pack')
     touch_pack_share = get_package_share_directory('touch_pack')
@@ -155,6 +104,11 @@ def _build_robot_urdf():
         r'<parameters>[^<]*/ros2_controllers\.yaml</parameters>',
         f'<parameters>{combined_yaml}</parameters>',
         cr10_urdf)
+    # Braço por velocidade: em position o gazebo_ros2_control teleporta os elos
+    # a cada passo, com velocidade zero, e o atrito não arrasta o objeto — a mão
+    # sobe e ele fica (ver cell_controllers.yaml).
+    cr10_urdf = cr10_urdf.replace('<command_interface name="position"/>',
+                                  '<command_interface name="velocity"/>')
 
     hand_urdf_path = os.path.join(
         hand_pack_share, 'urdf', 'linear_covvi_hand_gazebo.urdf')
@@ -171,12 +125,6 @@ def _build_robot_urdf():
     hand_body = re.sub(
         r'<joint\s+name="base_joint"[^>]*>.*?</joint>', '', hand_body, flags=re.DOTALL)
     hand_body = hand_body.replace('"base_link"', '"hand_base_link"')
-    # A malha do punho (hand_base_link) já interpenetra thumb_link e o
-    # polegar em repouso: com a mão dinâmica isso prende o polegar. A palma
-    # (lisa) mantém a colisão de captura.
-    hand_body = re.sub(
-        r'(<link\s+name="hand_base_link"\s*>.*?)<collision>.*?</collision>',
-        r'\1', hand_body, count=1, flags=re.DOTALL)
     hand_body = re.sub(
         r'<gazebo>\s*<plugin[^>]*gazebo_ros2_control[^>]*>.*?</plugin>\s*</gazebo>',
         '', hand_body, flags=re.DOTALL)
@@ -193,18 +141,17 @@ def _build_robot_urdf():
     # as falanges curvam-se até atravessar a palma quando a mão fecha.
     hand_body = clamp_hand_joint_limits(hand_body)
     hand_body = _stabilize_hand_joints(hand_body)
-    hand_body = _inject_skin_layer(hand_body)
+    hand_body = apply_hand_colliders(hand_body)
     # Camada visual "luva COVVI" (cobre o esqueleto branco com Carbon Black).
     hand_body = inject_visual_skin_layer(hand_body)
 
     # Tag <gazebo reference> por link da mão.
     hand_link_names = re.findall(r'<link\s+name="([^"]+)"', hand_body)
-    finger_collision_set = set(INTER_FINGER_COLLISION_LINKS)
     for lname in hand_link_names:
-        # mu alto nas falanges/palma (captura sólida). self_collide=false: a
-        # "pele" inflada já interpenetra polegar×palma em repouso — com a mão
-        # dinâmica (effort) isso prende o polegar. Dedo×objeto não é afetado.
-        is_grip = lname in finger_collision_set
+        # mu alto nas falanges/palma (captura sólida). self_collide=false: as
+        # caixas do polegar e da palma se tocam em repouso — com a mão dinâmica
+        # (effort) isso prende o polegar. Dedo×objeto não é afetado.
+        is_grip = lname in GRIP_LINKS
         sc = 'false'
         # mu1/mu2 (atrito long./transversal): 2.5 nos pontos de captura
         # (falange/palma) para o objeto não escorregar sob impulso vertical.
@@ -215,7 +162,7 @@ def _build_robot_urdf():
             f'<gravity>false</gravity>'
             f'<self_collide>{sc}</self_collide>'
             f'<mu1>{mu}</mu1><mu2>{mu}</mu2>'
-            f'<kp>5e4</kp><kd>50.0</kd>'
+            f'<kp>5e4</kp><kd>500.0</kd>'
             f'<maxContacts>8</maxContacts>'
             f'<minDepth>0.0005</minDepth>'
             f'<maxVel>0.01</maxVel>'
@@ -281,6 +228,7 @@ def _build_robot_urdf():
     for lname in arm_link_names:
         arm_gazebo_tags += (
             f'\n  <gazebo reference="{lname}">'
+            f'<gravity>false</gravity>'
             f'<self_collide>false</self_collide>'
             f'</gazebo>'
         )
@@ -315,7 +263,8 @@ def generate_launch_description():
     autonomous = LaunchConfiguration('autonomous')
 
     full_urdf, minimal_urdf = _build_robot_urdf()
-    urdf_spawn_path = '/tmp/cr10_covvi_cell.urdf'
+    # Um arquivo por domínio: duas células abertas não trocam o robô uma da outra.
+    urdf_spawn_path = f'/tmp/cr10_covvi_cell_{os.environ.get("ROS_DOMAIN_ID", "0")}.urdf'
     with open(urdf_spawn_path, 'w') as f:
         f.write(full_urdf)
 
@@ -371,7 +320,7 @@ def generate_launch_description():
     executor_node = Node(
         package='grasp_ml_pack',
         executable='grasp_executor',
-        parameters=[params_file])
+        parameters=[params_file, {'sim_only': sim_only}])
 
     # NOTA: o grasp_attacher_node (kinematic teleport) foi removido —
     # a captura agora é feita por contato físico real (atrito ODE +

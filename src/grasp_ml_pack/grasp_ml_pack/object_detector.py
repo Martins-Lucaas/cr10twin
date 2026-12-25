@@ -17,8 +17,10 @@ Publica:
 """
 
 import math
+import os
 
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rcl_interfaces.msg import ParameterDescriptor
 
@@ -30,14 +32,15 @@ from sensor_msgs.msg import Image
 from std_msgs.msg import String as DetStatus
 from vision_msgs.msg import Detection2DArray, Detection2D, ObjectHypothesisWithPose
 
+from .collision import PICK_OBJ_BBOX, WORLD_OBSTACLES
 
 # Câmera RGBD — parâmetros extraídos do conveyor_cell.world
 #
-#   Pose SDF: x=1.15  y=0.0  z=1.70  roll=0  pitch=1.05  yaw=π
-#   Coluna montada atrás da esteira (x=1.35) — fora do alcance do braço.
+#   Pose SDF: x=1.25  y=0.0  z=1.70  roll=0  pitch=1.05  yaw=π
+#   Coluna montada atrás da esteira (x=1.45) — fora do alcance do braço.
 #   Camera olha de volta para a pick station (yaw=π = 180°).
 #   Sensor:   hfov=1.2217 rad, resolução 848×480
-_CAM_POS   = np.array([1.15, 0.0, 1.70])           # posição world (m)
+_CAM_POS   = np.array([1.25, 0.0, 1.70])           # posição world (m)
 _CAM_PITCH = 1.05                                   # rad — inclinação em torno de Y
 _BELT_Z    = 0.806                                  # m — topo da correia (world)
 
@@ -58,12 +61,9 @@ _R_W_CAM = np.array([
     [ 0.0, -_c, -_s],
 ])
 
-# Semialturas dos objetos sobre a correia (metros)
-_OBJ_HALF_HEIGHTS: dict[str, float] = {
-    'frasco': 0.045,    # h=90 mm
-    'tubo':   0.060,    # h=120 mm
-    'ampola': 0.0375,   # h=75 mm
-}
+# Topo da correia (centro e tamanho): só o que está sobre ela é objeto. As
+# caixas de entrega e o anel azul do braço, das mesmas cores, caem fora.
+_BELT = WORLD_OBSTACLES['belt_surface']
 
 
 def _pixel_to_world(u_px: float, v_px: float, z_plane: float) -> np.ndarray:
@@ -81,10 +81,30 @@ def _pixel_to_world(u_px: float, v_px: float, z_plane: float) -> np.ndarray:
     if t < 0:
         return np.zeros(3)
     p = _CAM_POS + t * d_world
-    # Sanidade: ponto deve estar dentro da área de trabalho esperada
-    if not (0.2 < p[0] < 1.2 and -0.4 < p[1] < 0.4):
-        return np.zeros(3)
     return np.array([float(p[0]), float(p[1]), float(z_plane)])
+
+
+def _object_position(label: str, x: float, y: float, w: float, h: float) -> np.ndarray:
+    """
+    Centro (world) do objeto em pé que ocupa a caixa (x, y, w, h) da imagem.
+    A borda de baixo é onde a base encosta na correia do lado da câmera: o
+    centro está um raio além. Retorna zeros se a base não está na correia.
+    """
+    r = PICK_OBJ_BBOX[label][3] / 2
+    p = _pixel_to_world(x + w / 2, y + h, _BELT_Z)
+    depth = (_R_W_CAM.T @ (p - _CAM_POS))[2]
+    if depth <= 0:
+        return np.zeros(3)
+    # Fora do eixo da câmera o objeto aparece inclinado para fora: a base é o
+    # lado de dentro da caixa.
+    r_px = r * _FX / depth
+    p = _pixel_to_world(min(max(_CX, x + r_px), x + w - r_px), y + h, _BELT_Z)
+    away = p[:2] - _CAM_POS[:2]
+    p[:2] += r * away / np.hypot(*away)
+    if (abs(p[0] - _BELT[0]) > _BELT[3] / 2 or abs(p[1] - _BELT[1]) > _BELT[4] / 2):
+        return np.zeros(3)
+    p[2] = PICK_OBJ_BBOX[label][2]
+    return p
 
 
 # Faixas HSV (OpenCV 0-180) para cada objeto na simulação Gazebo
@@ -98,11 +118,7 @@ _HSV_RANGES = {
     'ampola': {'lower': np.array([38, 110,  80]),  'upper': np.array([85,  255, 255])},
 }
 
-_MIN_AREA = 150   # px² — filtra ruído e reflexos pontuais
-
-# Faixa superior da imagem ignorada: a esteira só começa em y≈155 px, e ali fica
-# o anel azul do pulso do braço (≈900 px², passava como 'tubo').
-_IGNORE_TOP_PX = 140
+_MIN_AREA = 50    # px² — filtra ruído; a ampola (6 × 22 px) tem ~90
 
 # Área máxima por objeto — proporcional ao tamanho real
 _MAX_AREA = {
@@ -163,9 +179,12 @@ class ObjectDetectorNode(Node):
             self._pub_img = self.create_publisher(
                 Image, '/detector/debug_image', 10)
 
-        cv2.namedWindow('Pick Station — Visão do Robô', cv2.WINDOW_NORMAL)
-        cv2.resizeWindow('Pick Station — Visão do Robô', 800, 600)
-        cv2.waitKey(1)
+        # Sem tela o OpenCV aborta o processo ao abrir a janela.
+        self._window = self._pub_debug and bool(os.environ.get('DISPLAY'))
+        if self._window:
+            cv2.namedWindow('Pick Station — Visão do Robô', cv2.WINDOW_NORMAL)
+            cv2.resizeWindow('Pick Station — Visão do Robô', 800, 600)
+            cv2.waitKey(1)
 
         self.get_logger().info(
             f'ObjectDetector pronto — modo: '
@@ -210,12 +229,11 @@ class ObjectDetectorNode(Node):
         hsv     = cv2.cvtColor(blurred, cv2.COLOR_BGR2HSV)
         detections = []
 
-        kernel_open  = np.ones((7, 7), np.uint8)
+        kernel_open  = np.ones((3, 3), np.uint8)
         kernel_close = np.ones((9, 9), np.uint8)
 
         for label, rng in _HSV_RANGES.items():
             mask = cv2.inRange(hsv, rng['lower'], rng['upper'])
-            mask[:_IGNORE_TOP_PX, :] = 0
             mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN,  kernel_open)
             mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel_close)
 
@@ -232,6 +250,8 @@ class ObjectDetectorNode(Node):
                     continue
 
                 x, y, w, h = cv2.boundingRect(cnt)
+                if not _object_position(label, x, y, w, h).any():
+                    continue
                 score = min(area / 2500.0, 1.0)
                 detections.append(self._make_detection(label, x, y, w, h, score))
 
@@ -264,9 +284,7 @@ class ObjectDetectorNode(Node):
         cx_px = float(x + w / 2)
         cy_px = float(y + h / 2)
 
-        # Centro do objeto na correia: plano z = topo da correia + semialtura
-        z_plane   = _BELT_Z + _OBJ_HALF_HEIGHTS.get(label, 0.0)
-        world_pos = _pixel_to_world(cx_px, cy_px, z_plane)
+        world_pos = _object_position(label, x, y, w, h)
 
         det = Detection2D()
         det.bbox.center.position.x = cx_px
@@ -366,14 +384,22 @@ class ObjectDetectorNode(Node):
             cv2.rectangle(frame, (x1, y2 + 3), (x1 + bar_w, y2 + 9), color, -1)
             cv2.rectangle(frame, (x1, y2 + 3), (x2, y2 + 9), color, 1)
 
-        cv2.imshow('Pick Station — Visão do Robô', frame)
-        cv2.waitKey(1)
+        if self._window:
+            cv2.imshow('Pick Station — Visão do Robô', frame)
+            cv2.waitKey(1)
         return frame
 
 
 def main(args=None):
     rclpy.init(args=args)
     node = ObjectDetectorNode()
-    rclpy.spin(node)
-    node.destroy_node()
-    rclpy.shutdown()
+    try:
+        rclpy.spin(node)
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
+    except Exception:
+        if rclpy.ok():      # senão, só o Ctrl+C derrubando o ROS no meio
+            raise
+    finally:
+        node.destroy_node()
+        rclpy.try_shutdown()

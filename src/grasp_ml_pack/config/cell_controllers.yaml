@@ -3,6 +3,8 @@
 # com `position` o gazebo_ros2_control teleporta a junta (SetPosition) e o dedo
 # atravessa o objeto — ejeta ou explode o ODE. Em effort o contato freia o
 # dedo e a força de aperto fica limitada pelo <limit effort> da junta.
+# O BRAÇO é por velocidade pelo mesmo motivo: teleportado, o elo tem velocidade
+# zero, o atrito não arrasta o objeto e ele fica para trás quando a mão sobe.
 # update_rate 1000 = passo do ODE (PID estável nas falanges leves).
 controller_manager:
   ros__parameters:
@@ -27,11 +29,24 @@ cr10_group_controller:
       - joint5
       - joint6
     command_interfaces:
-      - position
+      - velocity
     state_interfaces:
       - position
       - velocity
-    open_loop_control: true
+    open_loop_control: false
+    # v = v_ref + 50·(erro de posição): erro de regime < 0,05° com a mão
+    gains:
+      joint1: {p: 50.0, i: 0.0, d: 0.0, i_clamp: 0.0, ff_velocity_scale: 1.0}
+      joint2: {p: 50.0, i: 0.0, d: 0.0, i_clamp: 0.0, ff_velocity_scale: 1.0}
+      joint3: {p: 50.0, i: 0.0, d: 0.0, i_clamp: 0.0, ff_velocity_scale: 1.0}
+      joint4: {p: 50.0, i: 0.0, d: 0.0, i_clamp: 0.0, ff_velocity_scale: 1.0}
+      joint5: {p: 50.0, i: 0.0, d: 0.0, i_clamp: 0.0, ff_velocity_scale: 1.0}
+      joint6: {p: 50.0, i: 0.0, d: 0.0, i_clamp: 0.0, ff_velocity_scale: 1.0}
+    constraints:
+      # 0 = não checa: com um objeto na mão o braço nunca para exatamente e o
+      # goal não terminava. Quem confere a chegada é o executor, pela posição.
+      stopped_velocity_tolerance: 0.0
+      goal_time: 0.0
 
 hand_position_controller:
   ros__parameters:
@@ -82,7 +97,7 @@ hand_position_controller:
       stopped_velocity_tolerance: 0.0
       goal_time: 0.0
     # Drivers (6 primeiras, elos virtuais I=1e-5): p=1/d=0.005. Falanges
-    # (mimics, I~1e-4): p=3/d=0.03 → torque satura no <limit effort>=1 N·m
+    # (mimics, I=2e-3): p=3/d=0.3 → torque satura no <limit effort>=1 N·m
     # com ~0.33 rad de erro (= força máxima de aperto).
     gains:
         Thumb: {p: 1.0, d: 0.005, i: 0.0, i_clamp: 0.0}
@@ -91,29 +106,29 @@ hand_position_controller:
         Ring: {p: 1.0, d: 0.005, i: 0.0, i_clamp: 0.0}
         Little: {p: 1.0, d: 0.005, i: 0.0, i_clamp: 0.0}
         Rotate: {p: 1.0, d: 0.005, i: 0.0, i_clamp: 0.0}
-        _lisa_j01: {p: 3.0, d: 0.03, i: 0.0, i_clamp: 0.0}
-        _thumb_chassis_j01: {p: 3.0, d: 0.03, i: 0.0, i_clamp: 0.0}
-        _thumb_proximal_j01: {p: 3.0, d: 0.03, i: 0.0, i_clamp: 0.0}
-        _thumb_distal_j01: {p: 3.0, d: 0.03, i: 0.0, i_clamp: 0.0}
-        _thumb_link_j01: {p: 3.0, d: 0.03, i: 0.0, i_clamp: 0.0}
-        _thumb_follower_j01: {p: 3.0, d: 0.03, i: 0.0, i_clamp: 0.0}
-        _index_proximal_j01: {p: 3.0, d: 0.03, i: 0.0, i_clamp: 0.0}
-        _index_distal_j01: {p: 3.0, d: 0.03, i: 0.0, i_clamp: 0.0}
-        _index_knuckle_j01: {p: 3.0, d: 0.03, i: 0.0, i_clamp: 0.0}
-        _index_follower_j01: {p: 3.0, d: 0.03, i: 0.0, i_clamp: 0.0}
-        _index_link_j01: {p: 3.0, d: 0.03, i: 0.0, i_clamp: 0.0}
-        _middle_proximal_j01: {p: 3.0, d: 0.03, i: 0.0, i_clamp: 0.0}
-        _middle_distal_j01: {p: 3.0, d: 0.03, i: 0.0, i_clamp: 0.0}
-        _middle_knuckle_j01: {p: 3.0, d: 0.03, i: 0.0, i_clamp: 0.0}
-        _middle_follower_j01: {p: 3.0, d: 0.03, i: 0.0, i_clamp: 0.0}
-        _middle_link_j01: {p: 3.0, d: 0.03, i: 0.0, i_clamp: 0.0}
-        _ring_proximal_j01: {p: 3.0, d: 0.03, i: 0.0, i_clamp: 0.0}
-        _ring_distal_j01: {p: 3.0, d: 0.03, i: 0.0, i_clamp: 0.0}
-        _ring_knuckle_j01: {p: 3.0, d: 0.03, i: 0.0, i_clamp: 0.0}
-        _ring_follower_j01: {p: 3.0, d: 0.03, i: 0.0, i_clamp: 0.0}
-        _ring_link_j01: {p: 3.0, d: 0.03, i: 0.0, i_clamp: 0.0}
-        _little_proximal_j01: {p: 3.0, d: 0.03, i: 0.0, i_clamp: 0.0}
-        _little_distal_j01: {p: 3.0, d: 0.03, i: 0.0, i_clamp: 0.0}
-        _little_knuckle_j01: {p: 3.0, d: 0.03, i: 0.0, i_clamp: 0.0}
-        _little_follower_j01: {p: 3.0, d: 0.03, i: 0.0, i_clamp: 0.0}
-        _little_link_j01: {p: 3.0, d: 0.03, i: 0.0, i_clamp: 0.0}
+        _lisa_j01: {p: 3.0, d: 0.3, i: 0.0, i_clamp: 0.0}
+        _thumb_chassis_j01: {p: 3.0, d: 0.3, i: 0.0, i_clamp: 0.0}
+        _thumb_proximal_j01: {p: 3.0, d: 0.3, i: 0.0, i_clamp: 0.0}
+        _thumb_distal_j01: {p: 3.0, d: 0.3, i: 0.0, i_clamp: 0.0}
+        _thumb_link_j01: {p: 3.0, d: 0.3, i: 0.0, i_clamp: 0.0}
+        _thumb_follower_j01: {p: 3.0, d: 0.3, i: 0.0, i_clamp: 0.0}
+        _index_proximal_j01: {p: 3.0, d: 0.3, i: 0.0, i_clamp: 0.0}
+        _index_distal_j01: {p: 3.0, d: 0.3, i: 0.0, i_clamp: 0.0}
+        _index_knuckle_j01: {p: 3.0, d: 0.3, i: 0.0, i_clamp: 0.0}
+        _index_follower_j01: {p: 3.0, d: 0.3, i: 0.0, i_clamp: 0.0}
+        _index_link_j01: {p: 3.0, d: 0.3, i: 0.0, i_clamp: 0.0}
+        _middle_proximal_j01: {p: 3.0, d: 0.3, i: 0.0, i_clamp: 0.0}
+        _middle_distal_j01: {p: 3.0, d: 0.3, i: 0.0, i_clamp: 0.0}
+        _middle_knuckle_j01: {p: 3.0, d: 0.3, i: 0.0, i_clamp: 0.0}
+        _middle_follower_j01: {p: 3.0, d: 0.3, i: 0.0, i_clamp: 0.0}
+        _middle_link_j01: {p: 3.0, d: 0.3, i: 0.0, i_clamp: 0.0}
+        _ring_proximal_j01: {p: 3.0, d: 0.3, i: 0.0, i_clamp: 0.0}
+        _ring_distal_j01: {p: 3.0, d: 0.3, i: 0.0, i_clamp: 0.0}
+        _ring_knuckle_j01: {p: 3.0, d: 0.3, i: 0.0, i_clamp: 0.0}
+        _ring_follower_j01: {p: 3.0, d: 0.3, i: 0.0, i_clamp: 0.0}
+        _ring_link_j01: {p: 3.0, d: 0.3, i: 0.0, i_clamp: 0.0}
+        _little_proximal_j01: {p: 3.0, d: 0.3, i: 0.0, i_clamp: 0.0}
+        _little_distal_j01: {p: 3.0, d: 0.3, i: 0.0, i_clamp: 0.0}
+        _little_knuckle_j01: {p: 3.0, d: 0.3, i: 0.0, i_clamp: 0.0}
+        _little_follower_j01: {p: 3.0, d: 0.3, i: 0.0, i_clamp: 0.0}
+        _little_link_j01: {p: 3.0, d: 0.3, i: 0.0, i_clamp: 0.0}

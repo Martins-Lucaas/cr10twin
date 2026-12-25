@@ -6,7 +6,7 @@ o Tkinter ocupa a thread principal (exigência da maioria das plataformas).
 
 Botões:
   [Próximo Objeto]   → /conveyor/advance    (Trigger)
-  [Estágio Anterior] → /conveyor/retreat    (Trigger)
+  [Remover Objeto]   → /conveyor/retreat    (Trigger)
   [Agarrar]          → /cell/execute_grasp  (Trigger) — ciclo completo pick+place
   [Home]             → /cell/go_home        (Trigger)
   [Resetar Esteira]  → /conveyor/reset      (Trigger)
@@ -195,8 +195,8 @@ class CellControlApp:
             lambda: self._action('advance', 'Avançando esteira...'),
             row=1, col=0)
         self._btn_retreat = self._make_btn(
-            btn_frame, '◀  Estágio Anterior', _CLR_BTN_RED,
-            lambda: self._action('retreat', 'Recuando esteira...'),
+            btn_frame, '✕  Remover Objeto', _CLR_BTN_RED,
+            lambda: self._action('retreat', 'Removendo objeto...'),
             row=1, col=1)
 
         self._btn_reset = self._make_btn(

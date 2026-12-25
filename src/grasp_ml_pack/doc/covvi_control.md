@@ -1,9 +1,10 @@
 # Controle da mão COVVI — melhorias
 
-Estado: `grasp_executor` → `hand_ik` → `perfect_grasp.close_until_contact`
-(rampa incremental + parada por *lag* articular) → `FollowJointTrajectory` no
-`hand_position_controller` (JTC, `open_loop_control: true`). Real:
-`SetCurrentGrip` (grip de fábrica) ou `SetDigitPosn` (posição por dedo).
+Estado na célula da esteira: `grasp_executor` fecha os cinco dedos de uma vez
+por `FollowJointTrajectory` no `hand_position_controller` (mão em `effort` +
+PID). Cada falange para no objeto, e o atraso dela em relação ao comando diz que
+houve contato. A pega está em [`estrategia_de_pega.md`](estrategia_de_pega.md).
+Real: `SetCurrentGrip` (grip de fábrica) ou `SetDigitPosn` (posição por dedo).
 
 ## Pegar objetos no Gazebo — preensão POR FÍSICA (tactile cell)
 
@@ -76,13 +77,13 @@ ros2 service call /kinematic_attach/detach std_srvs/srv/Trigger   # solta
 ```
 O `grasp_executor` (conveyor cell) **não** usa mais attach: a mão da
 célula roda em `effort` + PID (`config/cell_controllers.yaml`) e o objeto
-sobe só pelo atrito do aperto do `PerfectGrasp`.
+sobe só pelo atrito do aperto.
 
 ## Aplicado nesta rodada (aditivo, sem tocar no caminho de comando)
 
 | item | o quê | arquivos |
 |---|---|---|
-| P0 #3, #4 | Nó **`grasp_sense`** (só leitura da COVVI): `DigitTouchAllMsg` + `DigitStatusAllMsg` → `/grasp/holding`, `/grasp/slip`, `/grasp/contact_count`, `/grasp/fault`. O `grasp_executor` consome: **gate de fault antes de fechar**, **confirmação de posse após o lift** (holding=False → ciclo = falha), **slip no trânsito** → falha. Sem o nó no ar, comportamento anterior (só geométrico). | novo `grasp_sense.py`, `grasp_executor.py`, `setup.py` |
+| P0 #3, #4 | Nó **`grasp_sense`** (só leitura da COVVI): `DigitTouchAllMsg` + `DigitStatusAllMsg` → `/grasp/holding`, `/grasp/slip`, `/grasp/contact_count`, `/grasp/fault`. O `grasp_executor` consome: **gate de fault antes de fechar**, **confirmação de posse após o lift** (holding=False → nova tentativa, depois falha) e **de novo antes de soltar na caixa** (holding=False → falha). Sem o nó no ar, vale só o caminho do braço. | novo `grasp_sense.py`, `grasp_executor.py`, `setup.py` |
 | P1 #5 | `hand_ik(grasp_type, obj_diameter, primitive=None)` — com `primitive` (`cylinder`/`box`/`sphere`, vindo do `object_detector`) o fechamento vira **diferencial por dedo** (envolver × opor). `primitive=None` = comportamento anterior, sem regressão. | `kinematics.py` |
 
 `grasp_sense` params: `eci_prefix` (`/covvi/hand`), `touch_on` (12/255),
@@ -92,13 +93,12 @@ sobe só pelo atrito do aperto do `PerfectGrasp`.
 ## A fazer com a mão real na frente (precisa de calibração/hardware)
 
 ### P0 #1 — fechar pelo tátil, não pelo lag
-`close_until_contact` para o dedo quando `commanded − actual > LAG_THRESHOLD`.
-Na mão real o sinal direto é `DigitStatusAllMsg.{dedo}_touch` / `_stall` e
-`DigitTouchAllMsg.{dedo}_touch` (0–255). Trocar o critério de parada por dedo
-para `status.{d}_touch or touch_val[d] >= touch_on`, com o *lag* só de reserva.
-Barato — o `grasp_sense` já assina os dois streams; falta ligar o critério
-dentro de `PerfectGrasp` (passar um `contact_fn(digit)` injetado, como o
-`send_hand_fn` já é).
+Hoje os cinco dedos recebem o alvo fechado de uma vez, e cada um para no objeto
+pelo limite de força do firmware. O sinal direto de contato é
+`DigitStatusAllMsg.{dedo}_touch` / `_stall` e `DigitTouchAllMsg.{dedo}_touch`
+(0–255). Para objetos frágeis, parar cada dedo quando `status.{d}_touch or
+touch_val[d] >= touch_on`. O `grasp_sense` já assina os dois streams; falta
+comandar os dedos um a um em `GraspExecutorNode._close`.
 
 ### P0 #2 — setpoint de força de preensão por dedo
 Depois do contato, um P pequeno por dedo mantendo `DigitTouch[d]` num alvo

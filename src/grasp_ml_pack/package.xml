@@ -1,11 +1,11 @@
 <?xml version="1.0"?>
 <package format="3">
   <name>grasp_ml_pack</name>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
   <description>
-    ML-based autonomous grasp system for CR10 + COVVI Hand.
-    Detects pencil, cup and ball via computer vision and selects
-    the optimal grasp pose using a learned quality model.
+    Conveyor cell pick-and-sort system for CR10 + COVVI Hand.
+    Detects flask, tube and ampoule via computer vision, picks them
+    with one side grasp and drops each one in its box.
   </description>
   <maintainer email="lucaspmartins14@gmail.com">Lucas Martins</maintainer>
   <license>MIT</license>
@@ -45,6 +45,7 @@
   <test_depend>ament_copyright</test_depend>
   <test_depend>ament_flake8</test_depend>
   <test_depend>ament_xmllint</test_depend>
+  <test_depend>python3-pytest</test_depend>
 
   <export>
     <build_type>ament_python</build_type>

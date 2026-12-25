@@ -24,7 +24,7 @@ import time
 import rclpy
 from rclpy.node import Node
 from rclpy.callback_groups import ReentrantCallbackGroup
-from rclpy.executors import MultiThreadedExecutor
+from rclpy.executors import ExternalShutdownException, MultiThreadedExecutor
 
 from std_msgs.msg import String
 from std_srvs.srv import Trigger
@@ -155,7 +155,7 @@ class ConveyorControllerNode(Node):
     def __init__(self):
         super().__init__('conveyor_controller')
 
-        self.declare_parameter('pick_x', 0.65)
+        self.declare_parameter('pick_x', 0.75)
         self.declare_parameter('pick_y', 0.00)
         self.declare_parameter('belt_surface_z', 0.806)
         # Spawn baixo (calculado em _spawn_object): ~5 mm acima do z_center
@@ -217,8 +217,8 @@ class ConveyorControllerNode(Node):
             'current_obj': obj,
             'queue_idx': self._current_idx,
             'queue_total': len(self._sequence),
-            # Centro do objeto em world frame no instante do spawn —
-            # alvo de pick real (ver poses.solve_grasp_poses_at_world).
+            # Centro do objeto em world frame no instante do spawn — onde o
+            # executor o procura se o Gazebo não disser.
             'obj_pos': (list(self._obj_world)
                         if (self._has_object and self._obj_world) else None),
         })))
@@ -247,6 +247,7 @@ class ConveyorControllerNode(Node):
             else:
                 msg = f'Falha ao spawnar {obj}.'
             self._busy = False
+        self._pub_status_tick()
 
         resp.success = ok
         resp.message = msg
@@ -270,11 +271,11 @@ class ConveyorControllerNode(Node):
         with self._lock:
             if ok:
                 self._has_object  = False
-                self._current_idx = max(-1, self._current_idx - 1)
                 msg = 'Pick station liberada.'
             else:
                 msg = 'Falha ao remover objeto.'
             self._busy = False
+        self._pub_status_tick()
 
         resp.success = ok
         resp.message = msg
@@ -305,6 +306,9 @@ class ConveyorControllerNode(Node):
             self._delete_object()
             with self._lock:
                 self._has_object = False
+            # Recriado cedo demais com o mesmo nome, o Gazebo às vezes apaga o
+            # visual do objeto novo: ele existe, mas a câmera não o vê.
+            time.sleep(0.4)
 
         ok = self._spawn_object(obj_class)
 
@@ -320,6 +324,7 @@ class ConveyorControllerNode(Node):
             else:
                 msg = f'Falha ao spawnar {obj_class}.'
             self._busy = False
+        self._pub_status_tick()
 
         resp.success = ok
         resp.message = msg
@@ -341,6 +346,7 @@ class ConveyorControllerNode(Node):
             self._current_idx = -1
             self._has_object  = False
             self._busy        = False
+        self._pub_status_tick()
 
         resp.success = True
         resp.message = 'Esteira resetada. Sequência reiniciada.'
@@ -406,6 +412,11 @@ def main(args=None):
     executor.add_node(node)
     try:
         executor.spin()
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
+    except Exception:
+        if rclpy.ok():      # senão, só o Ctrl+C derrubando o ROS no meio
+            raise
     finally:
         node.destroy_node()
-        rclpy.shutdown()
+        rclpy.try_shutdown()

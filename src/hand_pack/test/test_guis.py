@@ -1,6 +1,7 @@
 """As duas telas do pacote, de verdade, numa tela virtual: o que cada gesto do
 operador publica no braço, na mão simulada e na mão real."""
 
+import gc
 import math
 import os
 import signal
@@ -32,6 +33,9 @@ DEDOS = cg.HAND_JOINTS
 
 @pytest.fixture(autouse=True)
 def ros():
+    # A janela do teste anterior morre aqui: coletada por uma thread do ROS, o
+    # Tcl aborta o processo.
+    gc.collect()
     rclpy.init()
     yield
     rclpy.try_shutdown()
@@ -206,7 +210,8 @@ def com_mao():
     g = hg.HandControlGUI()
     g.sim_pub = Gravador()
     ex.add_node(g)
-    threading.Thread(target=ex.spin, daemon=True).start()
+    gira = threading.Thread(target=ex.spin, daemon=True)
+    gira.start()
     nos = [g]
 
     def monta(posicao):
@@ -215,6 +220,7 @@ def com_mao():
         return nos[-1]
     yield g, monta
     ex.shutdown()
+    gira.join()
     g.root.destroy()
     for n in nos:
         n.destroy_node()

@@ -13,9 +13,9 @@ confirmar posse e detectar escorregamento:
   pub  /grasp/contact_count  std_msgs/Int32  nº de dedos em contato
   pub  /grasp/fault          std_msgs/Bool   algum dedo em fault
 
-Sem ECI no ar (sim puro, ou driver desligado) os subs ficam vazios e o nó
-publica holding=False / contact_count=0 — o executor volta ao comportamento
-anterior (checagem só geométrica).
+Sem dado novo da mão há 1 s (simulação, driver desligado, cabo solto) o nó não
+publica nada: "sem sinal" não é "sem objeto". O executor fica então com o que
+mede pelas juntas.
 
 Parâmetros:
   eci_prefix     '/covvi/hand'
@@ -26,11 +26,15 @@ Parâmetros:
 """
 from __future__ import annotations
 
+import time
+
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from std_msgs.msg import Bool, Int32
 
 _FINGERS = ('thumb', 'index', 'middle', 'ring', 'little')
+STALE_S = 1.0       # sem dado por mais que isso, a mão está muda
 
 try:
     from covvi_interfaces.msg import DigitTouchAllMsg, DigitStatusAllMsg
@@ -51,6 +55,7 @@ class GraspSense(Node):
 
         self._touch: dict[str, int] = {f: 0 for f in _FINGERS}
         self._status = None
+        self._t_data = None               # chegada do último dado da mão
         self._holding = False
         self._t_last_hold = None          # instante do último holding=True
 
@@ -69,17 +74,17 @@ class GraspSense(Node):
                 f'(touch_on={self._touch_on}, min_digits={self._min_digits})')
         else:
             self.get_logger().warn(
-                'grasp_sense: covvi_interfaces indisponível — publicando '
-                'holding=False/contact_count=0 (o executor cai na checagem '
-                'geométrica).')
+                'grasp_sense: covvi_interfaces indisponível — nada a publicar.')
 
         self.create_timer(1.0 / max(1.0, rate), self._tick)
 
     def _on_touch(self, msg) -> None:
+        self._t_data = time.monotonic()
         for f in _FINGERS:
             self._touch[f] = int(getattr(msg, f'{f}_touch', 0))
 
     def _on_status(self, msg) -> None:
+        self._t_data = time.monotonic()
         self._status = msg
 
     def _in_contact(self, f: str) -> bool:
@@ -92,6 +97,9 @@ class GraspSense(Node):
         return False
 
     def _tick(self) -> None:
+        if self._t_data is None or time.monotonic() - self._t_data > STALE_S:
+            self._holding = False
+            return
         cnt = sum(self._in_contact(f) for f in _FINGERS)
         holding = cnt >= self._min_digits
         now = self.get_clock().now()
@@ -120,8 +128,11 @@ def main(args=None) -> None:
     node = GraspSense()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
+    except Exception:
+        if rclpy.ok():      # senão, só o Ctrl+C derrubando o ROS no meio
+            raise
     finally:
         node.destroy_node()
         rclpy.try_shutdown()

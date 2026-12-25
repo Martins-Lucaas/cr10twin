@@ -2,8 +2,14 @@
 Controle manual da célula de manufatura — CR10 + COVVI + Esteira + Mão Real.
 
 GUI Tkinter inspirada no Dobot CRStudio: tema claro, layout em abas,
-indicadores de estado e botão de parada de emergência. Mantém toda a
-lógica ROS / ECI / esteira do nó anterior; apenas a aparência mudou.
+indicadores de estado e botão de parada de emergência.
+
+A pega não está aqui: os botões da aba Célula pedem ao grasp_executor
+(serviços /cell/*) e a tela mostra o /cell/status dele. Com o ECI ligado, a mão
+real repete os comandos que o executor dá à mão simulada.
+
+Os comandos manuais (sliders, campos, poses) partem da posição medida e só
+mexem no que o operador tocou. Com um ciclo em curso eles são recusados.
 
 Parâmetros ROS:
   eci_prefix  (string, default '/covvi/hand')
@@ -23,81 +29,46 @@ import os
 import queue
 import signal
 import subprocess
+import threading
+import time
 import tkinter as tk
 from tkinter import ttk
 
+import numpy as np
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.callback_groups import ReentrantCallbackGroup
 
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 from builtin_interfaces.msg import Duration
+from control_msgs.msg import JointTrajectoryControllerState
+from rcl_interfaces.msg import Parameter, ParameterType, ParameterValue
+from rcl_interfaces.srv import SetParameters
 from sensor_msgs.msg import JointState
 from std_msgs.msg import String
-from std_srvs.srv import Trigger
+from std_srvs.srv import SetBool, Trigger
 from vision_msgs.msg import Detection2DArray
 
-try:
-    from gazebo_msgs.msg import ModelStates as _ModelStates
-except ImportError:
-    _ModelStates = None
-try:
-    from tf2_ros import TransformBroadcaster
-    from geometry_msgs.msg import TransformStamped
-    _TF_OK = True
-except ImportError:
-    _TF_OK = False
-    TransformBroadcaster = None
-    TransformStamped = None
+from touch_pack.constants import ECI_POSN_CLOSED, ECI_POSN_OPEN
 
-# Sistema de colisão — reusa AABBs calibrados do grasp_executor.
-try:
-    import numpy as _np
-    from .grasp_executor import (
-        _arm_clears_world as _gx_arm_clears_world,
-        _bbox_overlap as _gx_bbox_overlap,
-        _WORLD_OBSTACLES as _GX_OBSTACLES,
-        _PICK_OBJ_BBOX as _GX_PICK_BBOX,
-        _ROBOT_BASE_Z as _GX_BASE_Z,
-    )
-    from .kinematics import (
-        fk_partial as _gx_fk_partial,
-        finger_fk as _gx_finger_fk,
-        T_HAND_ATTACH as _GX_T_HAND_ATTACH,
-        _K_P_FINGER as _GX_K_P_FINGER,
-        _K_D_FINGER as _GX_K_D_FINGER,
-        _K_P_THUMB as _GX_K_P_THUMB,
-    )
-    from .cage_check import cage_status as _gx_cage_status
-    _COLLISION_OK = True
-except Exception:
-    _np = None
-    _gx_arm_clears_world = None
-    _gx_bbox_overlap = None
-    _gx_fk_partial = None
-    _gx_finger_fk = None
-    _gx_cage_status = None
-    _GX_OBSTACLES = {}
-    _GX_PICK_BBOX = {}
-    _GX_T_HAND_ATTACH = None
-    _GX_BASE_Z = 0.405
-    _GX_K_P_FINGER = 1.516
-    _GX_K_D_FINGER = 0.718
-    _GX_K_P_THUMB = 1.400
-    _COLLISION_OK = False
+from .collision import clearance
+from .grasp_strategy import OBJ_BIN
+from .hand_colliders import hand_points
+from .poses import (ARM_JOINTS, ARM_LIMITS_DEG, ARM_PRESETS_BASE,
+                    HAND_EXTRA_POSES, HAND_GRIPS, HAND_JOINTS)
 
+_FINGERS = ('Thumb', 'Index', 'Middle', 'Ring', 'Little')
 
-# Origem do MCP de cada dedo em hand_base_link (extraído do URDF
-# linear_covvi_hand_gazebo.urdf — joints `*_proximal_j_input_joint`).
-_FINGER_MCP_HAND: dict[str, tuple] = {
-    'Index':  (+0.02310, +0.09136, -0.01476),
-    'Middle': (+0.00336, +0.09438, -0.01554),
-    'Ring':   (-0.01620, +0.09438, -0.01089),
-    'Little': (-0.03292, +0.08433, -0.00395),
-    # thumb: chassis_offset + proximal_offset (sem aplicar rotação Rotate)
-    'Thumb':  (+0.07019, +0.04458, +0.02296),
-}
+# Fases do ciclo em /cell/status, na ordem, com o rótulo de cada LED.
+PHASES = {'APPROACH': 'Acima', 'DESCEND': 'Desce', 'ENGAGE': 'Encosta',
+          'GRASPING': 'Fecha', 'LIFTING': 'Sobe', 'TRANSIT': 'Leva',
+          'PLACING': 'Solta', 'HOMING': 'Volta'}
 
+# COL ON: menor distância (m) entre o robô e a célula.
+_COL_MARGIN = 0.005
+# Erro da falange (rad) em que o torque dela satura (cell_controllers.yaml).
+_MAX_TORQUE_ERR = 0.33
 # Conversão dos slider values (0-200) para o ângulo primário (rad).
 _HAND_DRIVER_MAX = {'Thumb': 1.0, 'Index': 1.0, 'Middle': 1.0,
                     'Ring':  1.0, 'Little': 1.0, 'Rotate': 1.0}
@@ -112,143 +83,20 @@ def _hand_slider_to_rad(j: str, slider_val: float) -> float:
             * (_HAND_DRIVER_MAX[j] - _HAND_DRIVER_MIN[j]))
 
 
-def _finger_tip_hand(finger: str, primary_rad: float):
-    """Ponta do dedo em hand_base_link, dado ângulo primário (rad)."""
-    if not _COLLISION_OK:
-        return None
-    k_p = _GX_K_P_THUMB if finger == 'Thumb' else _GX_K_P_FINGER
-    k_d = _GX_K_D_FINGER
-    tip_planar = _gx_finger_fk(primary_rad, k_p=k_p, k_d=k_d)
-    # finger_fk devolve [x, 0, z]: x = extensão forward, z = curl
-    fx, _, fz = float(tip_planar[0]), float(tip_planar[1]), float(tip_planar[2])
-    mx, my, mz = _FINGER_MCP_HAND[finger]
-    # +X axis de curl → +Y vira +Z; mantemos x_local sobre Y, z_local sobre Z
-    return _np.array([mx, my + fx, mz + fz])
+def _hand_rad_to_slider(j: str, rad: float) -> int:
+    lo, hi = _HAND_DRIVER_MIN[j], _HAND_DRIVER_MAX[j]
+    return round(max(0.0, min(200.0, (rad - lo) / (hi - lo) * 200.0)))
 
 
-def _fingertips_world(q_arm, hand_state: dict):
-    """Retorna dict {finger: pos_world (3,)} para as 5 pontas dos dedos."""
-    if not _COLLISION_OK:
-        return {}
-    T_base = _np.eye(4)
-    T_base[2, 3] = _GX_BASE_Z
-    T_world_link6 = T_base @ _gx_fk_partial(q_arm, 6)
-    T_world_hand = T_world_link6 @ _GX_T_HAND_ATTACH
-
-    tips: dict[str, _np.ndarray] = {}
-    for finger in ('Thumb', 'Index', 'Middle', 'Ring', 'Little'):
-        primary = float(hand_state.get(finger, 0.0))
-        tip_h = _finger_tip_hand(finger, primary)
-        if tip_h is None:
-            continue
-        tip_world = T_world_hand @ _np.array([tip_h[0], tip_h[1], tip_h[2], 1.0])
-        tips[finger] = tip_world[:3]
-    return tips
+def _slider_to_eci(j: str, slider_val: float) -> int:
+    """0..200 na contagem do SetDigitPosn (~47 aberto, ~198 fechado)."""
+    lo, hi = ECI_POSN_OPEN[j], ECI_POSN_CLOSED[j]
+    return round(lo + slider_val / 200.0 * (hi - lo))
 
 
-def _point_in_bbox(p, bbox, margin: float = 0.0) -> bool:
-    """Testa se um ponto cai dentro de um AABB world (cx,cy,cz,sx,sy,sz)."""
-    cx, cy, cz, sx, sy, sz = bbox
-    return (abs(p[0] - cx) <= sx / 2 + margin and
-            abs(p[1] - cy) <= sy / 2 + margin and
-            abs(p[2] - cz) <= sz / 2 + margin)
-
-
-def _fingers_clear_objects(q_arm, hand_state: dict,
-                            object_bbox=None,
-                            check_world: bool = False,
-                            margin: float = 0.005) -> tuple[bool, str]:
-    """True se nenhuma ponta de dedo penetra os AABBs verificados."""
-    if not _COLLISION_OK:
-        return True, 'OK'
-    tips = _fingertips_world(q_arm, hand_state)
-    for finger, tip in tips.items():
-        if object_bbox is not None and _point_in_bbox(tip, object_bbox, margin):
-            return False, f'{finger} penetra objeto'
-        if check_world:
-            for name, obs in _GX_OBSTACLES.items():
-                if name in _HAND_OBSTACLE_SKIP:
-                    continue
-                if _point_in_bbox(tip, obs, margin):
-                    return False, f'{finger} toca {name}'
-    return True, 'OK'
-
-
-# Envelope "Link6 + mão COVVI" no frame local do Link6.
-# Após a fixação rpy=(π/2,0,0), o mapeamento é:
-#   hand_x → Link6_x        (largura da palma)
-#   hand_y → Link6_z        (DIREÇÃO DOS DEDOS quando abertos)
-#   hand_z → −Link6_y       (espessura: −Y é palma-frente / +Y é palma-trás)
-_HAND_ENV_X     = 0.060    # ±60 mm — largura da palma + folga
-_HAND_ENV_Y_NEG = 0.080    # 80 mm — frente da palma (fingertips fechados)
-_HAND_ENV_Y_POS = 0.045    # 45 mm — traseira (Link6 mesh)
-_HAND_ENV_Z_NEG = 0.060    # 60 mm — atrás da palma
-_PALM_BODY_Z    = 0.075    # 75 mm — palma+TCP fechado (sempre presente)
-_FINGER_MAX_Z   = 0.180    # 180 mm — palma + dedos totalmente abertos
-
-
-def _hand_envelope_bounds(hand_state: dict | None = None):
-    """Envelope dinâmico: encolhe no eixo Z (comprimento dos dedos) com o
-    fechamento. Usa o maior `primary` (rad) entre os 5 dedos como proxy.
-    """
-    if hand_state is None:
-        close_frac = 0.0  # pessimista
-    else:
-        primaries = [hand_state.get(j, 0.0)
-                     for j in ('Thumb', 'Index', 'Middle', 'Ring', 'Little')]
-        max_p = max(primaries) if primaries else 0.0
-        close_frac = max(0.0, min(1.0, max_p / 1.6))
-    z_extent = _PALM_BODY_Z + (1.0 - close_frac) * (
-        _FINGER_MAX_Z - _PALM_BODY_Z)
-    z_extent += 0.010  # margem extra
-    return (-_HAND_ENV_X, +_HAND_ENV_X,
-            -_HAND_ENV_Y_NEG, +_HAND_ENV_Y_POS,
-            -_HAND_ENV_Z_NEG, +z_extent)
-
-
-def _hand_envelope_aabb_world(q, hand_state=None):
-    """AABB world do envelope da mão+Link6 (depende do estado dos dedos)."""
-    if not _COLLISION_OK:
-        return None
-    T_base = _np.eye(4)
-    T_base[2, 3] = _GX_BASE_Z
-    T_world = T_base @ _gx_fk_partial(q, 6)
-
-    xmin, xmax, ymin, ymax, zmin, zmax = _hand_envelope_bounds(hand_state)
-    pts = []
-    for x in (xmin, xmax):
-        for y in (ymin, ymax):
-            for z in (zmin, zmax):
-                p = T_world @ _np.array([x, y, z, 1.0])
-                pts.append(p[:3])
-    pts = _np.array(pts)
-    cx = float((pts[:, 0].min() + pts[:, 0].max()) / 2)
-    cy = float((pts[:, 1].min() + pts[:, 1].max()) / 2)
-    cz = float((pts[:, 2].min() + pts[:, 2].max()) / 2)
-    sx = float(pts[:, 0].max() - pts[:, 0].min())
-    sy = float(pts[:, 1].max() - pts[:, 1].min())
-    sz = float(pts[:, 2].max() - pts[:, 2].min())
-    return (cx, cy, cz, sx, sy, sz)
-
-
-# Obstáculos do mundo que NÃO devem bloquear o envelope da mão.
-_HAND_OBSTACLE_SKIP: set[str] = {'sort_shelf_top'}
-
-
-def _hand_clears_world(q, hand_state=None, margin=0.020):
-    """True se o envelope da mão não toca nenhum obstáculo estático."""
-    if not _COLLISION_OK:
-        return True
-    bbox = _hand_envelope_aabb_world(q, hand_state=hand_state)
-    if bbox is None:
-        return True
-    for name, obs in _GX_OBSTACLES.items():
-        if name in _HAND_OBSTACLE_SKIP:
-            continue
-        coll, _clr = _gx_bbox_overlap(bbox, obs, margin=margin)
-        if coll:
-            return False
-    return True
+def _eci_to_slider(j: str, posn: float) -> int:
+    lo, hi = ECI_POSN_OPEN[j], ECI_POSN_CLOSED[j]
+    return round(max(0.0, min(200.0, (posn - lo) / (hi - lo) * 200.0)))
 
 
 # ECI built-in grip IDs (CurrentGripID.value)
@@ -313,49 +161,6 @@ MIMIC_JOINTS = [
     ('_little_link_j01',     'Little', 1.31664159359670),
 ]
 
-# Fonte única de poses e grips: poses.py (SDD §5).
-from .poses import (
-    ARM_JOINTS as _POSES_ARM_JOINTS,
-    HAND_JOINTS as _POSES_HAND_JOINTS,
-    ARM_LIMITS_DEG as _POSES_ARM_LIMITS_DEG,
-    MAX_RAD as _POSES_MAX_RAD,
-    ARM_PRESETS_BASE as _POSES_ARM_PRESETS_BASE,
-    HAND_GRIPS as _POSES_HAND_GRIPS,
-    HAND_PRESHAPE as _POSES_HAND_PRESHAPE,
-    HAND_OPEN as _POSES_HAND_OPEN,
-    HAND_EXTRA_POSES as _POSES_HAND_EXTRA_POSES,
-    OBJ_GRIP as _POSES_OBJ_GRIP,
-    OBJ_APPROACH_DESC as _POSES_OBJ_APPROACH_DESC,
-    PHASE_NAMES as _POSES_PHASE_NAMES,
-    PRE_APPROACH_POSES_DEG as _POSES_PRE_APPROACH_POSES_DEG,
-    APPROACH_POSES_DEG as _POSES_APPROACH_POSES_DEG,
-    PICK_POSES_DEG as _POSES_PICK_POSES_DEG,
-    DELIVERY_POSES_DEG as _POSES_DELIVERY_POSES_DEG,
-    APPROACH_POSE_DEG as _POSES_APPROACH_POSE_DEG,
-)
-
-MAX_RAD = _POSES_MAX_RAD
-HAND_JOINTS = list(_POSES_HAND_JOINTS)
-ARM_JOINTS  = list(_POSES_ARM_JOINTS)
-ARM_LIMITS_DEG = _POSES_ARM_LIMITS_DEG
-ARM_PRESETS_BASE = _POSES_ARM_PRESETS_BASE
-
-# Poses resolvidas (via IK em poses.py com fallbacks). Aliases locais:
-PRE_APPROACH_POSES_DEG = _POSES_PRE_APPROACH_POSES_DEG
-APPROACH_POSES_DEG     = _POSES_APPROACH_POSES_DEG
-PICK_POSES_DEG         = _POSES_PICK_POSES_DEG
-DELIVERY_POSES_DEG     = _POSES_DELIVERY_POSES_DEG
-APPROACH_POSE_DEG      = _POSES_APPROACH_POSE_DEG
-
-
-# Aliases locais de poses.py (HAND_GRIPS, HAND_PRESHAPE, OBJ_GRIP, etc.)
-HAND_OPEN          = _POSES_HAND_OPEN
-HAND_GRIPS         = _POSES_HAND_GRIPS
-HAND_PRESHAPE      = _POSES_HAND_PRESHAPE
-HAND_EXTRA_POSES   = _POSES_HAND_EXTRA_POSES
-OBJ_GRIP           = _POSES_OBJ_GRIP
-OBJ_APPROACH_DESC  = _POSES_OBJ_APPROACH_DESC
-
 
 # Paleta CRStudio-like (tema claro industrial)
 BG          = '#f2f3f5'   # cinza claro (fundo da janela)
@@ -383,6 +188,7 @@ BTN_NEUTRAL_HV = '#d1d5db'
 TROUGH      = '#e5e7eb'
 
 COLOR_FRASCO, COLOR_TUBO, COLOR_AMPOLA = '#ea580c', '#0369a1', '#15803d'
+_BOX_COLOR = {'box1': 'vermelha', 'box2': 'verde', 'box3': 'azul'}
 
 FONT_TITLE  = ('Segoe UI', 13, 'bold')
 FONT_H      = ('Segoe UI', 11, 'bold')
@@ -492,8 +298,6 @@ class ManualControlNode(Node):
 
     def __init__(self, root: tk.Tk):
         super().__init__('manual_control')
-        self._ready = False
-        self._suppressing = False
         self._pending_hand_after: str | None = None
         self.root = root
 
@@ -504,24 +308,19 @@ class ManualControlNode(Node):
         self.hand_pub = self.create_publisher(
             JointTrajectory, '/hand_position_controller/joint_trajectory', 10)
 
-        # T27: broadcaster do TCP-alvo para RViz
-        self._tf_br = TransformBroadcaster(self) if _TF_OK else None
-
-        # NOTA: o kinematic attach foi removido. O grasp é feito 100% por
-        # contato físico (atrito ODE + esforço dos dedos COVVI).
-
+        # Serviços da esteira e do executor
         self._cli = {
-            'retreat':       self.create_client(
-                Trigger, '/conveyor/retreat',       callback_group=cb),
-            'reset':         self.create_client(
-                Trigger, '/conveyor/reset',         callback_group=cb),
-            'spawn_frasco':  self.create_client(
-                Trigger, '/conveyor/spawn_frasco',  callback_group=cb),
-            'spawn_tubo':    self.create_client(
-                Trigger, '/conveyor/spawn_tubo',    callback_group=cb),
-            'spawn_ampola':  self.create_client(
-                Trigger, '/conveyor/spawn_ampola',  callback_group=cb),
-        }
+            name: self.create_client(Trigger, name, callback_group=cb)
+            for name in ('/conveyor/retreat', '/conveyor/reset',
+                         *(f'/conveyor/spawn_{o}' for o in OBJ_BIN),
+                         *(f'/cell/{what}_{o}' for o in OBJ_BIN
+                           for what in ('approach', 'hover', 'pick')),
+                         '/cell/close_hand', '/cell/deliver', '/cell/go_home',
+                         '/cell/next_phase', '/cell/stop')}
+        self._cli['/cell/step_by_step'] = self.create_client(
+            SetBool, '/cell/step_by_step', callback_group=cb)
+        self._cli_param = self.create_client(
+            SetParameters, '/grasp_executor/set_parameters', callback_group=cb)
 
         self._conveyor_state: dict = {}
         self._last_detection: str | None = None
@@ -533,20 +332,34 @@ class ManualControlNode(Node):
         self.create_subscription(
             Detection2DArray, '/detected_objects', self._cb_detection, 10,
             callback_group=cb)
-        # Posição articular REAL — usada para sincronizar F5 com a
-        # chegada do braço ao alvo (evita disparar o close enquanto o
-        # braço ainda está em descida na F4).
-        self._js_arm: dict[str, float] = {}
+        # Executor: último /cell/status, quando chegou, e o que a tela já mostrou
+        self._cell: dict = {}
+        self._t_cell = 0.0
+        self._cell_q: queue.Queue = queue.Queue()
+        self._cell_state: str | None = None
+        self._cell_hand_n: int | None = None    # comandos da mão já repetidos
+        self._phase = ''
+        self._phase_colors = dict.fromkeys(PHASES, TEXT_MUTED)
         self.create_subscription(
-            JointState, '/joint_states', self._cb_joint_state, 50,
+            String, '/cell/status', self._cb_cell, 10, callback_group=cb)
+
+        # Posição medida: braço em graus, mão em 0..200
+        self._arm_pos: dict[str, float] = {}
+        self._hand_sim: dict[str, int] = {}
+        self._arm_target: dict[str, float] | None = None  # onde o braço está
+        #                                       ou para onde esta tela o mandou
+        self._hand_base: dict[str, int] = {}    # onde cada dedo parou
+        self._arm_free_at = self._hand_free_at = 0.0    # fim do último comando
+        self.create_subscription(
+            JointState, '/joint_states', self._cb_joint_state, 1,
             callback_group=cb)
 
-        # Posição REAL do `pick_object` no mundo (ground-truth Gazebo).
-        self._world_obj_pos: list | None = None
-        if _ModelStates is not None:
-            self.create_subscription(
-                _ModelStates, '/gazebo/model_states',
-                self._cb_model_states, 10, callback_group=cb)
+        # Força dos dedos na simulação (0-255), do controlador da mão
+        self._sim_force: dict[str, int] = {}
+        self.create_subscription(
+            JointTrajectoryControllerState,
+            '/hand_position_controller/controller_state',
+            self._cb_hand_controller, 1, callback_group=cb)
 
         # ECI real-hand (lazy)
         self._eci_enabled = False
@@ -560,6 +373,9 @@ class ManualControlNode(Node):
         self._eci_msg = None
         self._cli_eci = None
         self._cli_eci_posn = None
+        self._cli_eci_cfg = None
+        self._cli_eci_stop: tuple = ()
+        self._eci_cfg_asked = False
         self._cli_hand_pwr_on = None
         self._cli_hand_pwr_off = None
         self._hand_powered: bool = False
@@ -568,113 +384,66 @@ class ManualControlNode(Node):
         self._hand_proc: subprocess.Popen | None = None
         self._hand_ip_var: tk.StringVar | None = None  # set em _build_header
 
-        # Estado do fechamento incremental (smart close)
-        self._smart_after: str | None = None
-        # Sequenciador do ciclo de pick / entrega
-        self._pick_cycle_after: str | None = None
-
         # Sistema de colisão: desligado por padrão (operador habilita via
         # toggle do header quando quiser proteção).
         self._collision_enabled: bool = False
-        if _COLLISION_OK:
-            self._last_safe_q = _np.array([
-                math.radians(ARM_PRESETS_BASE['Home'][j]) for j in ARM_JOINTS
-            ])
-        else:
-            self._last_safe_q = None
 
         self._build_ui()
-        self.root.protocol('WM_DELETE_WINDOW', self._on_close)
+        self.root.protocol('WM_DELETE_WINDOW', self.root.quit)
         self.root.deiconify()
-        self._ready = True
-        self._spin_ros()
+        self._sync()
         self._poll_status()
 
-    # Conveyor & detection callbacks
+    # Conveyor, executor & detection callbacks (thread do ROS: só guardam)
     def _cb_conveyor(self, msg: String):
         try:
             self._conveyor_state = json.loads(msg.data)
         except json.JSONDecodeError:
             pass
 
-    def _cb_model_states(self, msg) -> None:
-        """Rastreia a posição world do `pick_object` (ground-truth)."""
+    def _cb_cell(self, msg: String):
         try:
-            idx = list(msg.name).index('pick_object')
-            p = msg.pose[idx].position
-            self._world_obj_pos = [p.x, p.y, p.z]
-        except (ValueError, AttributeError):
-            self._world_obj_pos = None
-
-    def _pick_obj_world(self) -> list | None:
-        """Posição world do centro do objeto na pick station."""
-        if self._world_obj_pos is not None:
-            return list(self._world_obj_pos)
-        pos = self._conveyor_state.get('obj_pos')
-        if pos and self._conveyor_state.get('has_object'):
-            return list(pos)
-        return None
+            self._cell = json.loads(msg.data)
+        except json.JSONDecodeError:
+            return
+        self._t_cell = time.monotonic()
+        self._cell_q.put(self._cell)
 
     def _cb_joint_state(self, msg: JointState):
-        """Atualiza posição real do braço (rad). Usado para gating das
-        fases F2/F4 — não dispara o próximo passo antes do braço chegar.
-        """
-        for n, p in zip(msg.name, msg.position):
-            if n in ARM_JOINTS:
-                self._js_arm[n] = float(p)
+        pos = dict(zip(msg.name, msg.position))
+        if all(j in pos for j in ARM_JOINTS):
+            self._arm_pos = {j: math.degrees(pos[j]) for j in ARM_JOINTS}
+        if all(j in pos for j in HAND_JOINTS):
+            self._hand_sim = {j: _hand_rad_to_slider(j, pos[j])
+                              for j in HAND_JOINTS}
 
-    def _arm_settled_at(self, target_deg: dict,
-                          tol_deg: float = 1.5) -> bool:
-        """True se cada joint do braço está a `tol_deg` graus do alvo."""
-        if not self._js_arm:
-            return False
-        for j in ARM_JOINTS:
-            tgt = math.radians(target_deg.get(j, 0.0))
-            cur = self._js_arm.get(j)
-            if cur is None:
-                return False
-            if abs(cur - tgt) > math.radians(tol_deg):
-                return False
-        return True
-
-    def _wait_arm_then(self, target_deg: dict, next_fn,
-                        timeout_ms: int = 8000, tol_deg: float = 1.5,
-                        poll_ms: int = 50):
-        """Agenda `next_fn` quando o braço chega a `target_deg` (com
-        tolerância `tol_deg`). Se o /joint_states ainda não chegou ou se
-        estourar `timeout_ms`, chama `next_fn` mesmo assim (degrade
-        gracioso para timer puro)."""
-        if self._arm_settled_at(target_deg, tol_deg=tol_deg):
-            next_fn()
-            return
-        if timeout_ms <= 0:
-            next_fn()
-            return
-        self._pick_cycle_after = self.root.after(
-            poll_ms,
-            lambda: self._wait_arm_then(
-                target_deg, next_fn,
-                timeout_ms=timeout_ms - poll_ms,
-                tol_deg=tol_deg, poll_ms=poll_ms))
+    def _cb_hand_controller(self, msg: JointTrajectoryControllerState):
+        err = dict(zip(msg.joint_names, msg.error.positions))
+        self._sim_force = {
+            f: int(255 * min(1.0, max(
+                abs(err.get(f'_{f.lower()}_{part}_j01', 0.0))
+                for part in ('proximal', 'distal')) / _MAX_TORQUE_ERR))
+            for f in _FINGERS}
 
     def _cb_detection(self, msg: Detection2DArray):
         if msg.detections:
             try:
                 cls = msg.detections[0].results[0].hypothesis.class_id
-                self._last_detection = cls if cls in DELIVERY_POSES_DEG else None
+                self._last_detection = cls if cls in OBJ_BIN else None
             except (IndexError, AttributeError):
                 self._last_detection = None
         else:
             self._last_detection = None
 
-    def _call_conveyor(self, key: str, pending_msg: str | None = None):
-        cli = self._cli[key]
+    def _call(self, name: str, pending_msg: str | None = None, request=None):
+        """Pede `name` à esteira ou ao executor; a resposta vai para a barra."""
+        cli = self._cli[name]
         if not cli.service_is_ready():
-            self._set_status(f'Serviço /conveyor/{key} indisponível', _CLR=TEXT_DIM)
+            self._set_status(f'Serviço {name} indisponível', _CLR=DANGER)
             return
         if pending_msg:
             self._set_status(pending_msg, _CLR=WARN)
-        future = cli.call_async(Trigger.Request())
+        future = cli.call_async(request or Trigger.Request())
 
         def _done(f):
             try:
@@ -724,6 +493,7 @@ class ManualControlNode(Node):
             self._status_q.put(
                 (f'ECI SetCurrentGrip indisponível ({self._eci_prefix})', DANGER))
             return
+        self._cancel_eci_posn()     # uma posição atrasada desfaria a preensão
         req = self._eci_srv.SetCurrentGrip.Request()
         req.grip_id = self._eci_msg.CurrentGripID()
         req.grip_id.value = grip_id
@@ -740,14 +510,15 @@ class ManualControlNode(Node):
 
         future.add_done_callback(_done)
 
+    def _cancel_eci_posn(self) -> None:
+        if self._eci_posn_after is not None:
+            self.root.after_cancel(self._eci_posn_after)
+            self._eci_posn_after = None
+
     def _schedule_eci_posn(self, vals: dict) -> None:
         if not self._eci_enabled or self._cli_eci_posn is None:
             return
-        if self._eci_posn_after is not None:
-            try:
-                self.root.after_cancel(self._eci_posn_after)
-            except Exception:
-                pass
+        self._cancel_eci_posn()
         self._eci_posn_after = self.root.after(
             60, lambda v=dict(vals): self._send_eci_posn_now(v))
 
@@ -762,12 +533,8 @@ class ManualControlNode(Node):
         req = self._eci_srv.SetDigitPosn.Request()
         req.speed = self._eci_msg.Speed()
         req.speed.value = 50
-        req.thumb  = int(vals.get('Thumb',  0))
-        req.index  = int(vals.get('Index',  0))
-        req.middle = int(vals.get('Middle', 0))
-        req.ring   = int(vals.get('Ring',   0))
-        req.little = int(vals.get('Little', 0))
-        req.rotate = int(vals.get('Rotate', 0))
+        for j in HAND_JOINTS:
+            setattr(req, j.lower(), _slider_to_eci(j, vals[j]))
         self._eci_last_sent = (
             f"T:{req.thumb} I:{req.index} M:{req.middle} "
             f"R:{req.ring} L:{req.little} Rot:{req.rotate}"
@@ -826,13 +593,10 @@ class ManualControlNode(Node):
             self._status_q.put(
                 (f'Mão {"LIGADA" if target else "DESLIGADA"}.',
                  OK if target else TEXT_DIM))
-            self.root.after_idle(self._refresh_hand_power_btn)
 
         future.add_done_callback(_done)
 
     def _refresh_hand_power_btn(self) -> None:
-        if not hasattr(self, '_pwr_btn'):
-            return
         if self._hand_powered:
             self._pwr_btn.set_state('⏻', 'PWR ON', OK, 'white')
         else:
@@ -842,8 +606,7 @@ class ManualControlNode(Node):
         """Alterna o sistema anticolisão (default OFF). Quando ON o braço
         é freado antes de obstáculos; quando OFF os comandos passam sem
         verificação (modo de jog livre)."""
-        self._collision_enabled = not getattr(self, '_collision_enabled',
-                                                False)
+        self._collision_enabled = not self._collision_enabled
         if self._collision_enabled:
             self._col_btn.set_state('⊘', 'COL ON', ACCENT_ARM, 'white')
             self._set_status(
@@ -858,12 +621,13 @@ class ManualControlNode(Node):
     def _toggle_eci(self) -> None:
         if self._eci_enabled:
             self._eci_enabled = False
+            self._cancel_eci_posn()
+            self._hand_base = {}
             self._eci_btn.set_state('◉', 'ECI OFF', BTN_NEUTRAL, TEXT)
             self._led_eci.set_state(TEXT_MUTED)
             self._lbl_eci.config(text='desativada', fg=TEXT_DIM)
-            if hasattr(self, '_force_src_lbl'):
-                self._force_src_lbl.config(
-                    text='(simulado — proxy do comando)', fg=TEXT_MUTED)
+            self._force_src_lbl.config(
+                text='(simulado — torque das falanges)', fg=TEXT_MUTED)
             self._set_status('Mão real desativada', _CLR=TEXT_DIM)
             return
 
@@ -887,6 +651,15 @@ class ManualControlNode(Node):
                 _eci_srv.SetDigitPosn,
                 f'{self._eci_prefix}/SetDigitPosn',
                 callback_group=cb)
+            self._cli_eci_cfg = self.create_client(
+                _eci_srv.SetRealtimeCfg,
+                f'{self._eci_prefix}/SetRealtimeCfg',
+                callback_group=cb)
+            self._cli_eci_stop = tuple(
+                self.create_client(srv, f'{self._eci_prefix}/{srv.__name__}',
+                                   callback_group=cb)
+                for srv in (_eci_srv.SetDigitPosnStop,
+                            _eci_srv.SetDirectControlStop))
             # Sensores de força/toque da mão COVVI
             self.create_subscription(
                 _eci_msg.DigitTouchAllMsg,
@@ -905,13 +678,13 @@ class ManualControlNode(Node):
                 f'{self._eci_prefix}/DigitPosnAllMsg',
                 self._cb_eci_posn, 10, callback_group=cb)
 
+        self._eci_posn = {}
+        self._hand_base = {}
+        self._eci_cfg_asked = False
         self._eci_enabled = True
         self._eci_btn.set_state('◉', 'ECI ON', ACCENT_HND, 'white')
-        self._led_eci.set_state(OK)
-        self._lbl_eci.config(text=self._eci_prefix, fg=HEADER_FG)
-        if hasattr(self, '_force_src_lbl'):
-            self._force_src_lbl.config(
-                text='(real — DigitTouch + MotorCurrent)', fg=ACCENT_HND)
+        self._force_src_lbl.config(
+            text='(real — DigitTouch + MotorCurrent)', fg=ACCENT_HND)
         self._set_status(f'Mão real ativada ({self._eci_prefix})', _CLR=OK)
 
     # ──────────────────────────────────────────────────────── REAL-HAND CONNECT
@@ -982,7 +755,13 @@ class ManualControlNode(Node):
         """Mata o subprocesso do driver e desativa o ECI."""
         if self._eci_enabled:
             self._toggle_eci()
+        self._stop_hand_driver()
+        self._connect_btn.set_state('⚡', 'Conectar', PRIMARY, 'white')
+        self._connect_btn.config(state='normal',
+                                 command=self._connect_real_hand)
+        self._set_status('Mão real desconectada.', _CLR=TEXT_DIM)
 
+    def _stop_hand_driver(self) -> None:
         proc = self._hand_proc
         if proc is not None and proc.poll() is None:
             try:
@@ -994,30 +773,20 @@ class ManualControlNode(Node):
                 except Exception:
                     pass
         self._hand_proc = None
-        self._connect_btn.set_state('⚡', 'Conectar', PRIMARY, 'white')
-        self._connect_btn.config(state='normal',
-                                 command=self._connect_real_hand)
-        self._set_status('Mão real desconectada.', _CLR=TEXT_DIM)
-
-    def _on_close(self) -> None:
-        """Garante que o subprocesso do driver morra junto com a GUI."""
-        try:
-            if self._hand_proc is not None and self._hand_proc.poll() is None:
-                os.killpg(os.getpgid(self._hand_proc.pid), signal.SIGTERM)
-        except Exception:
-            pass
-        self.root.destroy()
 
     def _estop(self) -> None:
-        """Parada de emergência (lado simulação): home + abrir mão + status."""
-        # Mantém a mesma semântica do antigo: leva o braço a Home e abre a mão.
-        # Em produção ligar também ao DisableRobot() do CR10 real.
-        self._detach_object()  # libera qualquer attach pendente
-        self._apply_arm(ARM_PRESETS_BASE['Home'])
-        self._apply_hand({j: 0 for j in HAND_JOINTS})
+        """Para o ciclo, o braço e a mão onde estão. Não abre a mão (soltaria o
+        objeto) nem leva o braço à Home."""
+        self._cancel_eci_posn()
+        self._call('/cell/stop')
+        if self._arm_pos:
+            self._send_arm(self._arm_pos, 0.2)
         if self._eci_enabled:
-            self._send_eci_grip(11, 'Glove (E-STOP)')   # mão aberta
-        self._set_status('E-STOP — braço a Home, mão aberta.', _CLR=DANGER)
+            for cli in self._cli_eci_stop:
+                if cli.service_is_ready():
+                    cli.call_async(cli.srv_type.Request())
+        self._set_status('E-STOP — braço e mão parados onde estavam.',
+                         _CLR=DANGER)
 
     # UI construction
     def _build_ui(self):
@@ -1042,8 +811,8 @@ class ManualControlNode(Node):
         style.configure('Sep.TFrame', background=BORDER)
 
         self._build_header()
+        self._build_statusbar()     # antes das abas: numa janela baixa não some
         self._build_tabs()
-        self._build_statusbar()
 
     # ──────────────────────────────────────────────────────── HEADER
     def _build_header(self):
@@ -1166,7 +935,7 @@ class ManualControlNode(Node):
                  bg=SURFACE, fg=TEXT_MUTED).pack(side='left', padx=(0, 12))
 
         self._force_widgets: dict[str, tuple[tk.Canvas, tk.Label]] = {}
-        # Estado interno: força "real" (toque) e "proxy" (corrente do motor).
+        # Mão real: toque e corrente do motor.
         self._touch_values:   dict[str, int] = {j: 0 for j in
                                                 ('Thumb', 'Index', 'Middle',
                                                  'Ring', 'Little')}
@@ -1197,7 +966,7 @@ class ManualControlNode(Node):
 
         # Indicador de fonte: real (ECI) vs simulado
         self._force_src_lbl = tk.Label(
-            inner, text='(simulado — proxy do comando)',
+            inner, text='(simulado — torque das falanges)',
             font=FONT_SMALL, bg=SURFACE, fg=TEXT_MUTED)
         self._force_src_lbl.pack(side='right', padx=(0, 4))
 
@@ -1279,6 +1048,7 @@ class ManualControlNode(Node):
                                        e.widget.master.focus_set()))
             ent.bind('<FocusOut>',
                      lambda e, jn=j: self._arm_entry_commit(jn))
+            ent.bind('<FocusIn>', self._entry_focus)
             ent.bind('<Escape>',
                      lambda e, jn=j: (self._arm_entry_restore(jn),
                                        e.widget.master.focus_set()))
@@ -1295,7 +1065,7 @@ class ManualControlNode(Node):
                           sliderlength=18, width=10,
                           command=lambda v, jn=j:
                                   self._arm_slider_changed(v, jn))
-            sl.set(0)
+            self._place(sl, 0)
             sl.pack(side='left', fill='x', expand=True, padx=(4, 4))
 
             tk.Label(row, text=f'{lo:+d}', font=FONT_SMALL,
@@ -1329,35 +1099,33 @@ class ManualControlNode(Node):
 
         tk.Label(pad, text='POSES BASE', font=FONT_SMALL,
                  bg=PANEL, fg=TEXT_MUTED).pack(anchor='w', pady=(0, 4))
-        for label, preset in ARM_PRESETS_BASE.items():
-            b = _flat_btn(pad, label,
-                          command=lambda p=preset: self._apply_arm(p),
+        for label, command in (
+                ('Home', lambda: self._call('/cell/go_home', 'Indo para Home…')),
+                *((label, lambda p=preset: self._move_arm(p))
+                  for label, preset in ARM_PRESETS_BASE.items())):
+            b = _flat_btn(pad, label, command=command,
                           bg=PANEL, padx=12, pady=7, font=FONT_BODY)
             b.pack(fill='x', pady=2)
 
-        tk.Label(pad, text='APROACH POR OBJETO', font=FONT_SMALL,
+        tk.Label(pad, text='ACIMA DO OBJETO', font=FONT_SMALL,
                  bg=PANEL, fg=TEXT_MUTED).pack(anchor='w', pady=(14, 4))
         approach_colors = {'frasco': COLOR_FRASCO,
                            'tubo':   COLOR_TUBO,
                            'ampola': COLOR_AMPOLA}
         for obj in ('frasco', 'ampola', 'tubo'):
             clr = approach_colors[obj]
-            txt = f'Pre-approach {obj.capitalize()}  —  ' + (
-                'top-down' if obj != 'tubo' else 'lateral (claw)')
             b = tk.Button(
-                pad, text=txt, bg=clr, fg='white',
+                pad, text=obj.capitalize(), bg=clr, fg='white',
                 activebackground=_shade(clr, -0.15),
                 activeforeground='white',
                 relief='flat', bd=0, padx=12, pady=6,
                 font=FONT_BODY, cursor='hand2',
-                command=lambda o=obj: self._apply_arm(
-                    PRE_APPROACH_POSES_DEG[o]))
+                command=lambda o=obj: self._call(f'/cell/approach_{o}'))
             b.pack(fill='x', pady=2)
         tk.Label(pad,
-                 text='Os botões acima movem o braço para a pose de '
-                      'pre-approach do objeto (sem pré-shape nem '
-                      'fechamento). Para testar pré-shape também, use '
-                      'o card APPROACH+PRE-SHAPE na aba Mão COVVI.',
+                 text='Home e estes três botões passam pelo executor: a mão '
+                      'vai aberta, por um caminho livre, até cima do objeto '
+                      'que está na estação.',
                  font=FONT_SMALL, bg=PANEL, fg=TEXT_MUTED,
                  wraplength=380, justify='left'
                  ).pack(anchor='w', pady=(8, 0))
@@ -1402,6 +1170,7 @@ class ManualControlNode(Node):
                                        e.widget.master.focus_set()))
             ent.bind('<FocusOut>',
                      lambda e, jn=j: self._hand_entry_commit(jn))
+            ent.bind('<FocusIn>', self._entry_focus)
             ent.bind('<Escape>',
                      lambda e, jn=j: (self._hand_entry_restore(jn),
                                        e.widget.master.focus_set()))
@@ -1418,7 +1187,7 @@ class ManualControlNode(Node):
                           sliderlength=18, width=10,
                           command=lambda v, jn=j:
                                   self._hand_slider_changed(v, jn))
-            sl.set(0)
+            self._place(sl, 0)
             sl.pack(side='left', fill='x', expand=True, padx=(4, 4))
 
             tk.Label(row, text='0', font=FONT_SMALL, bg=row_bg,
@@ -1430,7 +1199,8 @@ class ManualControlNode(Node):
         quick.pack(fill='x')
         for label, v in (('Abrir tudo', 0), ('Meio', 100), ('Fechar tudo', 200)):
             _flat_btn(quick, label,
-                      command=lambda val=v: self._apply_hand_uniform(val),
+                      command=lambda val=v: self._apply_hand(
+                          {j: val for j in HAND_JOINTS}),
                       bg=PANEL, padx=12, pady=6, font=FONT_BODY
                       ).pack(side='left', padx=4, fill='x', expand=True)
 
@@ -1492,34 +1262,9 @@ class ManualControlNode(Node):
                           activeforeground='white',
                           relief='flat', bd=0, padx=12, pady=7,
                           font=FONT_BODY, cursor='hand2',
-                          command=lambda v=HAND_GRIPS[label], l=label:
-                                  self._smart_close(v, project_label=l, label=l))
+                          command=lambda l=label: self._apply_hand(
+                              HAND_GRIPS[l], PROJECT_GRIP_ECI[l], l))
             b.pack(fill='x', pady=2)
-
-        tk.Label(pad, text='APPROACH + PRE-SHAPE (por objeto)',
-                 font=FONT_SMALL, bg=PANEL, fg=TEXT_MUTED
-                 ).pack(anchor='w', pady=(14, 4))
-        approach_colors = {'frasco': COLOR_FRASCO,
-                           'tubo':   COLOR_TUBO,
-                           'ampola': COLOR_AMPOLA}
-        for obj in ('frasco', 'ampola', 'tubo'):
-            clr = approach_colors[obj]
-            desc = OBJ_APPROACH_DESC[obj]
-            row = tk.Frame(pad, bg=PANEL)
-            row.pack(fill='x', pady=2)
-            b = tk.Button(
-                row, text=f'{obj.capitalize()}',
-                bg=clr, fg='white',
-                activebackground=_shade(clr, -0.15),
-                activeforeground='white',
-                relief='flat', bd=0, padx=10, pady=6,
-                width=10, font=FONT_BODY, cursor='hand2',
-                command=lambda o=obj: self._do_approach_only(o))
-            b.pack(side='left', padx=(0, 8))
-            tk.Label(row, text=desc, font=FONT_SMALL,
-                     bg=PANEL, fg=TEXT_DIM, anchor='w',
-                     wraplength=240, justify='left'
-                     ).pack(side='left', fill='x', expand=True)
 
         # Poses extras (gestos / formas livres)
         tk.Label(pad, text='POSES EXTRAS', font=FONT_SMALL,
@@ -1545,8 +1290,8 @@ class ManualControlNode(Node):
             r, c = divmod(idx, 2)
             glyph, accent = pose_style.get(name, ('◆', ACCENT_HND))
             b = self._make_pose_btn(extras, glyph, name, accent,
-                                     lambda n=name:
-                                         self._apply_hand_extra_pose(n))
+                                     lambda n=name: self._apply_hand(
+                                         HAND_EXTRA_POSES[n], label=n))
             b.grid(row=r, column=c, sticky='ew', padx=3, pady=3)
 
         tk.Label(pad, text='COVVI BUILT-IN (ECI)', font=FONT_SMALL,
@@ -1560,7 +1305,8 @@ class ManualControlNode(Node):
         for idx, name in enumerate(names):
             r, c = divmod(idx, 2)
             b = _flat_btn(grid, name,
-                          command=lambda n=name: self._apply_eci_grip(n),
+                          command=lambda n=name: self._apply_hand(
+                              ECI_GRIP_GAZEBO[n], ECI_GRIP_IDS[n], n),
                           bg=PANEL, padx=8, pady=6, font=FONT_LBL)
             b.grid(row=r, column=c, sticky='ew', padx=2, pady=2)
 
@@ -1607,10 +1353,10 @@ class ManualControlNode(Node):
 
         row = tk.Frame(pad, bg=PANEL)
         row.pack(fill='x', pady=(0, 10))
-        for label, color, srv_key in [
-            ('Frasco', COLOR_FRASCO, 'spawn_frasco'),
-            ('Tubo',   COLOR_TUBO,   'spawn_tubo'),
-            ('Ampola', COLOR_AMPOLA, 'spawn_ampola'),
+        for label, color in [
+            ('Frasco', COLOR_FRASCO),
+            ('Tubo',   COLOR_TUBO),
+            ('Ampola', COLOR_AMPOLA),
         ]:
             b = tk.Button(
                 row, text=label, bg=color, fg='white',
@@ -1618,8 +1364,8 @@ class ManualControlNode(Node):
                 activeforeground='white',
                 relief='flat', bd=0, padx=12, pady=7,
                 font=FONT_BODY, cursor='hand2',
-                command=lambda k=srv_key, l=label:
-                        self._call_conveyor(k, f'Spawnando {l}…'))
+                command=lambda l=label: self._call(
+                    f'/conveyor/spawn_{l.lower()}', f'Spawnando {l}…'))
             b.pack(side='left', padx=3, fill='x', expand=True)
 
         tk.Frame(pad, bg=BORDER, height=1).pack(fill='x', pady=8)
@@ -1627,13 +1373,13 @@ class ManualControlNode(Node):
         row2 = tk.Frame(pad, bg=PANEL)
         row2.pack(fill='x')
         _flat_btn(row2, 'Remover objeto',
-                  command=lambda: self._call_conveyor(
-                      'retreat', 'Removendo objeto…'),
+                  command=lambda: self._call(
+                      '/conveyor/retreat', 'Removendo objeto…'),
                   bg=PANEL, padx=10, pady=6, font=FONT_BODY
                   ).pack(side='left', padx=2, fill='x', expand=True)
         _flat_btn(row2, 'Resetar esteira',
-                  command=lambda: self._call_conveyor(
-                      'reset', 'Resetando esteira…'),
+                  command=lambda: self._call(
+                      '/conveyor/reset', 'Resetando esteira…'),
                   bg=PANEL, padx=10, pady=6, font=FONT_BODY
                   ).pack(side='left', padx=2, fill='x', expand=True)
 
@@ -1644,27 +1390,27 @@ class ManualControlNode(Node):
         pad2.pack(fill='both', expand=True)
 
         tk.Label(pad2,
-                 text='Ciclo em 6 fases (SDD §6): F1 pre-approach · '
-                      'F2 approach · F3 pré-shape · F4 descida · '
-                      'F5 fechamento (smart_close) · F6 lift.',
+                 text='Pick: a mão desce ao lado do objeto com o polegar para '
+                      'baixo, encosta de lado, fecha os cinco dedos e sobe. '
+                      'Entregar: solta na caixa dele e volta à Home.',
                  font=FONT_SMALL, bg=PANEL, fg=TEXT_DIM,
                  justify='left', wraplength=380
                  ).pack(anchor='w', pady=(0, 10))
 
-        # Stepper visual F1..F6
+        # Fases do ciclo
         stepper = tk.Frame(pad2, bg=PANEL)
         stepper.pack(fill='x', pady=(0, 8))
-        self._phase_leds: list[StatusLED] = []
-        for i, name in enumerate(self._PHASE_NAMES):
+        self._phase_leds: dict[str, StatusLED] = {}
+        for phase, name in PHASES.items():
             cell = tk.Frame(stepper, bg=PANEL)
             cell.pack(side='left', padx=4)
             led = StatusLED(cell, bg=PANEL)
             led.set_state(TEXT_MUTED)
             led.pack()
-            tk.Label(cell, text=name.split()[0],
+            tk.Label(cell, text=name,
                      font=('Segoe UI', 8, 'bold'),
                      bg=PANEL, fg=TEXT_DIM).pack()
-            self._phase_leds.append(led)
+            self._phase_leds[phase] = led
 
         # Modo step-by-step + botões de controle
         self._step_by_step_var = tk.BooleanVar(value=False)
@@ -1673,6 +1419,9 @@ class ManualControlNode(Node):
         tk.Checkbutton(ctl_row,
                         text='Step-by-step (pausa entre fases)',
                         variable=self._step_by_step_var,
+                        command=lambda: self._call(
+                            '/cell/step_by_step', request=SetBool.Request(
+                                data=self._step_by_step_var.get())),
                         font=FONT_SMALL, bg=PANEL, fg=TEXT_DIM,
                         activebackground=PANEL,
                         selectcolor=PANEL).pack(side='left')
@@ -1682,7 +1431,7 @@ class ManualControlNode(Node):
             activebackground=PRIMARY_HV, activeforeground='white',
             relief='flat', bd=0, padx=10, pady=4,
             font=FONT_SMALL, cursor='hand2',
-            command=self._step_next_phase)
+            command=lambda: self._call('/cell/next_phase'))
         self._btn_next_phase.pack(side='right', padx=4)
         tk.Button(
             ctl_row, text='■ Abortar',
@@ -1690,32 +1439,36 @@ class ManualControlNode(Node):
             activebackground=DANGER_HV, activeforeground='white',
             relief='flat', bd=0, padx=10, pady=4,
             font=FONT_SMALL, cursor='hand2',
-            command=self._abort_pick_cycle
+            command=self._estop
         ).pack(side='right', padx=4)
 
-        # T24: descent_extra (mm) — descida extra na fase F4
+        # Altura da mão na pega: parâmetro extra_descent_mm do executor
         param_row = tk.Frame(pad2, bg=PANEL)
         param_row.pack(fill='x', pady=(0, 8))
-        tk.Label(param_row, text='Descida extra F4 (mm):',
+        tk.Label(param_row, text='Descida extra (mm):',
                  font=FONT_SMALL, bg=PANEL, fg=TEXT_DIM
                  ).pack(side='left', padx=(0, 6))
         self._descent_extra_var = tk.IntVar(value=0)
-        tk.Spinbox(param_row, from_=-30, to=30, increment=2,
-                    textvariable=self._descent_extra_var,
-                    font=FONT_MONO_S, width=5,
-                    bg='white', fg=VALUE_FG,
-                    relief='flat', bd=0,
-                    highlightthickness=1,
-                    highlightbackground=BORDER,
-                    highlightcolor=PRIMARY,
-                    justify='center'
-                    ).pack(side='left', padx=2, ipady=2)
+        self._descent_sent = 0
+        spin = tk.Spinbox(param_row, from_=-30, to=6, increment=2,
+                          textvariable=self._descent_extra_var,
+                          command=self._send_descent,
+                          font=FONT_MONO_S, width=5,
+                          bg='white', fg=VALUE_FG,
+                          relief='flat', bd=0,
+                          highlightthickness=1,
+                          highlightbackground=BORDER,
+                          highlightcolor=PRIMARY,
+                          justify='center')
+        spin.pack(side='left', padx=2, ipady=2)
+        for event in ('<Return>', '<FocusOut>'):
+            spin.bind(event, lambda _e: self._send_descent())
         tk.Label(param_row,
-                 text='(+ desce mais antes do close; - desce menos)',
+                 text='(+ mão mais perto da esteira; - mais alta. Padrão: 8 mm)',
                  font=FONT_SMALL, bg=PANEL, fg=TEXT_MUTED
                  ).pack(side='left', padx=(8, 0))
 
-        # T29: Hover + Close pós-hover
+        # Hover (encosta sem fechar) e fechar depois
         hover_row = tk.Frame(pad2, bg=PANEL)
         hover_row.pack(fill='x', pady=(0, 8))
         tk.Label(hover_row, text='Hover (pré-pick):', font=FONT_SMALL,
@@ -1730,7 +1483,7 @@ class ManualControlNode(Node):
                 activeforeground='white',
                 relief='flat', bd=0, padx=8, pady=4,
                 font=FONT_SMALL, cursor='hand2',
-                command=lambda o=obj: self._do_hover(o)
+                command=lambda o=obj: self._call(f'/cell/hover_{o}')
             ).pack(side='left', padx=2)
         tk.Button(
             hover_row, text='Close (após Hover)',
@@ -1739,7 +1492,7 @@ class ManualControlNode(Node):
             activeforeground='white',
             relief='flat', bd=0, padx=8, pady=4,
             font=FONT_SMALL, cursor='hand2',
-            command=self._do_close_after_hover
+            command=lambda: self._call('/cell/close_hand')
         ).pack(side='right', padx=2)
 
         for obj in ('frasco', 'tubo', 'ampola'):
@@ -1752,8 +1505,7 @@ class ManualControlNode(Node):
                 activeforeground='white',
                 relief='flat', bd=0, padx=12, pady=8,
                 font=FONT_BODY, cursor='hand2',
-                command=lambda o=obj: self._do_pick_cycle(
-                    o, step_by_step=self._step_by_step_var.get()))
+                command=lambda o=obj: self._call(f'/cell/pick_{o}'))
             b.pack(fill='x', pady=3)
 
         tk.Frame(pad2, bg=BORDER, height=1).pack(fill='x', pady=10)
@@ -1766,10 +1518,10 @@ class ManualControlNode(Node):
             activebackground=PRIMARY_HV, activeforeground='white',
             relief='flat', bd=0, padx=12, pady=8,
             font=FONT_BODY, cursor='hand2',
-            command=self._do_delivery)
+            command=lambda: self._call('/cell/deliver'))
         self._btn_entrega.pack(fill='x', pady=3)
         self._entrega_hint = tk.Label(
-            pad2, text='Aguardando detecção da câmera…',
+            pad2, text='Nada na mão.',
             font=FONT_SMALL, bg=PANEL, fg=TEXT_MUTED,
             anchor='w', justify='left')
         self._entrega_hint.pack(fill='x', pady=(4, 0))
@@ -1808,88 +1560,237 @@ class ManualControlNode(Node):
 
     # ──────────────────────────────────────────────────────── HANDLERS
     @staticmethod
-    def _fmt_arm(deg: int) -> str:
-        return f'{int(deg):+4d}°'
+    def _fmt_arm(deg: float) -> str:
+        return f'{round(deg):+4d}°'
 
     @staticmethod
     def _fmt_hand(v: int) -> str:
         return f'{int(v):3d}'
 
+    @staticmethod
+    def _place(sl: tk.Scale, val) -> None:
+        """Move o slider sem comandar nada. O Tk chama o `command` depois, até
+        quando a aba reaparece: é pelo valor que o callback o reconhece."""
+        sl.set(val)
+        sl.placed = sl.get()
+
+    @staticmethod
+    def _by_operator(sl: tk.Scale, val) -> bool:
+        if float(val) == sl.placed:
+            return False
+        sl.placed = None
+        return True
+
+    @staticmethod
+    def _entry_focus(event) -> None:
+        event.widget.before = event.widget.get()
+
+    @staticmethod
+    def _typed(entry: tk.Entry, lo: int, hi: int) -> int | None:
+        """O número que o operador digitou no campo; None se não mexeu nele."""
+        raw = entry.get()
+        if raw == entry.before:
+            return None
+        entry.before = raw
+        try:
+            return max(lo, min(hi, round(float(raw.replace('°', '')))))
+        except ValueError:
+            return None
+
+    def _show(self, entry: tk.Entry, var: tk.StringVar, text: str) -> None:
+        if self.root.focus_get() is not entry:      # o operador está digitando
+            var.set(text)
+
+    def _show_arm(self, deg: dict) -> None:
+        for j, v in deg.items():
+            self._place(self.arm_sliders[j], v)
+            self._show(self.arm_entries[j], self.arm_value_vars[j],
+                       self._fmt_arm(v))
+
+    def _show_hand(self, vals: dict) -> None:
+        for j, v in vals.items():
+            self._place(self.hand_sliders[j], v)
+            self._show(self.hand_entries[j], self.hand_value_vars[j],
+                       self._fmt_hand(v))
+
+    def _show_hand_command(self, vals: dict) -> None:
+        """Mostra a mão indo para `vals`. O dedo que o objeto parar no caminho
+        fica com o valor comandado, que é o que o mantém apertando."""
+        self._hand_free_at = time.monotonic() + 1.8
+        self._show_hand(vals)
+
     def _arm_slider_changed(self, val, j):
-        self.arm_value_vars[j].set(self._fmt_arm(int(float(val))))
-        if not self._suppressing:
-            self._publish_arm()
+        if self._by_operator(self.arm_sliders[j], val):
+            self.arm_value_vars[j].set(self._fmt_arm(float(val)))
+            self._move_arm({j: float(val)})
 
     def _arm_entry_commit(self, j):
-        lo, hi = ARM_LIMITS_DEG[j]
-        raw = self.arm_value_vars[j].get().strip().replace('°', '').strip()
-        try:
-            val = int(round(float(raw)))
-        except (ValueError, TypeError):
-            val = int(self.arm_sliders[j].get())
-        val = max(lo, min(hi, val))
-        self.arm_value_vars[j].set(self._fmt_arm(val))
-        self._suppressing = True
-        try:
-            self.arm_sliders[j].set(val)
-        finally:
-            self._suppressing = False
-        self._publish_arm()
+        val = self._typed(self.arm_entries[j], *ARM_LIMITS_DEG[j])
+        if val is None:
+            self._arm_entry_restore(j)
+        else:
+            self._move_arm({j: float(val)})
 
     def _arm_entry_restore(self, j):
-        self.arm_value_vars[j].set(
-            self._fmt_arm(int(self.arm_sliders[j].get())))
+        text = self._fmt_arm(self.arm_sliders[j].get())
+        self.arm_value_vars[j].set(text)
+        self.arm_entries[j].before = text
 
     def _hand_slider_changed(self, val, j):
-        self.hand_value_vars[j].set(self._fmt_hand(int(float(val))))
-        if not self._suppressing:
-            self._publish_hand()
+        if self._by_operator(self.hand_sliders[j], val):
+            self.hand_value_vars[j].set(self._fmt_hand(float(val)))
+            self._move_hand({j: int(float(val))})
 
     def _hand_entry_commit(self, j):
-        raw = self.hand_value_vars[j].get().strip()
-        try:
-            val = int(round(float(raw)))
-        except (ValueError, TypeError):
-            val = int(self.hand_sliders[j].get())
-        val = max(0, min(200, val))
-        self.hand_value_vars[j].set(self._fmt_hand(val))
-        self._suppressing = True
-        try:
-            self.hand_sliders[j].set(val)
-        finally:
-            self._suppressing = False
-        self._publish_hand()
-        self._schedule_eci_posn({jn: self.hand_sliders[jn].get()
-                                  for jn in HAND_JOINTS})
+        val = self._typed(self.hand_entries[j], 0, 200)
+        if val is None:
+            self._hand_entry_restore(j)
+        else:
+            self._move_hand({j: val})
 
     def _hand_entry_restore(self, j):
-        self.hand_value_vars[j].set(
-            self._fmt_hand(int(self.hand_sliders[j].get())))
+        text = self._fmt_hand(self.hand_sliders[j].get())
+        self.hand_value_vars[j].set(text)
+        self.hand_entries[j].before = text
 
-    def _apply_arm(self, preset_deg: dict,
-                    hand_state_override: dict | None = None):
-        """Move o braço para `preset_deg`. Se `hand_state_override` for
-        fornecido, o sweep de colisão usa-o em vez da pose atual da mão
-        — útil para validar approach/descida com pré-shape (T26)."""
-        positions_rad = [math.radians(preset_deg[j]) for j in ARM_JOINTS]
-        self._publish_arm_positions(positions_rad,
-                                     hand_state_override=hand_state_override)
-        self.root.after_idle(self._update_arm_sliders, preset_deg)
+    def _sync(self) -> None:
+        """Fora de um comando desta tela os sliders seguem as juntas: o toque em
+        um deles não pode mandar as outras para uma posição velha. O dedo que
+        parou num objeto não se mexe, e o comando dele continua valendo."""
+        if not rclpy.ok():
+            self.root.quit()
+            return
+        while not self._status_q.empty():
+            msg, color = self._status_q.get()
+            self._set_status(msg, _CLR=color)
+        while not self._cell_q.empty():
+            self._show_cell(self._cell_q.get())
+        if self._eci_enabled and not self._eci_cfg_asked \
+                and self._cli_eci_cfg.service_is_ready():
+            self._eci_cfg_asked = True
+            self._cli_eci_cfg.call_async(self._eci_srv.SetRealtimeCfg.Request(
+                digit_posn=True, digit_status=True, digit_touch=True,
+                current_grip=True, motor_current=True, environmental=True,
+                orientation=True))
 
-    def _update_arm_sliders(self, preset_deg: dict):
-        self._suppressing = True
-        try:
-            for j, deg in preset_deg.items():
-                self.arm_sliders[j].set(deg)
-                self.arm_value_vars[j].set(self._fmt_arm(int(deg)))
-        finally:
-            self._suppressing = False
+        now, arm = time.monotonic(), self._arm_pos
+        if arm and now > self._arm_free_at and (self._arm_target is None or any(
+                abs(self._arm_target[j] - v) > 1.0 for j, v in arm.items())):
+            self._arm_target = dict(arm)
+            self._show_arm(arm)
+        hand = self._hand_sim if not self._eci_enabled else {
+            j: _eci_to_slider(j, p) for j, p in self._eci_posn.items()}
+        if now <= self._hand_free_at:
+            self._hand_base = dict(hand)
+        else:
+            moved = {j: v for j, v in hand.items()
+                     if abs(self._hand_base.get(j, -99) - v) > 1}
+            self._hand_base.update(moved)
+            self._show_hand(moved)
+        self.root.after(100, self._sync)
 
-    def _apply_hand_uniform(self, value: int):
-        vals = {j: value for j in HAND_JOINTS}
+    def _cell_busy(self) -> bool:
+        """O executor está no meio de um movimento ou de um passo a passo?"""
+        return bool(self._cell.get('busy')
+                    and time.monotonic() - self._t_cell < 2.0)
+
+    def _move_arm(self, joints: dict) -> None:
+        """Leva as juntas de `joints` (graus); as outras ficam onde estão."""
+        if self._arm_target is None:
+            self._set_status('Sem /joint_states: o simulador está no ar?',
+                             _CLR=DANGER)
+            return
+        target, by = {**self._arm_target, **joints}, ''
+        if self._cell_busy():
+            self._set_status('Ciclo em curso: aborte antes de mover o braço.',
+                             _CLR=WARN)
+            target = None
+        elif self._collision_enabled:
+            target, by = self._clear_until(target)
+            if by:
+                self._set_status(
+                    f'Braço parado antes da colisão ({by}). Desligue o COL no '
+                    'cabeçalho se quiser forçar.', _CLR=WARN)
+        if target is not None:
+            self._arm_target = target
+            self._send_arm(target, float(self.time_sl.get()))
+        self._show_arm(self._arm_target)
+
+    def _clear_until(self, target: dict) -> tuple[dict, str]:
+        """(alvo, '') se o caminho reto até ele está livre; senão, o último ponto
+        livre e o que está no caminho. Vale para braço, acoplador e mão."""
+        q0 = np.radians([self._arm_pos[j] for j in ARM_JOINTS])
+        dq = np.radians([target[j] for j in ARM_JOINTS]) - q0
+        travel = 1.6 * np.abs(dq).sum()     # m: nenhum ponto do robô anda mais
+        hand = hand_points({j: _hand_slider_to_rad(j, v)
+                            for j, v in self._hand_sim.items()})
+        gap, _ = clearance(q0, hand)
+        # Quem já está perto de algo só não pode chegar mais perto.
+        limit = min(_COL_MARGIN, gap) - 0.001
+        u = 0.0
+        while u < 1.0 and travel > 0.0:
+            nxt = min(1.0, u + max(0.005, gap - limit) / travel)
+            gap, who = clearance(q0 + nxt * dq, hand)
+            if gap < limit:
+                return dict(zip(ARM_JOINTS, np.degrees(q0 + u * dq))), who
+            u = nxt
+        return target, ''
+
+    def _send_arm(self, deg: dict, seconds: float) -> None:
+        self._arm_free_at = time.monotonic() + seconds + 1.0
+        self.arm_pub.publish(JointTrajectory(
+            joint_names=list(ARM_JOINTS), points=[JointTrajectoryPoint(
+                positions=[math.radians(deg[j]) for j in ARM_JOINTS],
+                time_from_start=Duration(
+                    sec=int(seconds), nanosec=int((seconds % 1) * 1e9)))]))
+
+    def _move_hand(self, digits: dict) -> None:
+        """Leva os dedos de `digits` (0..200); os outros ficam como estão."""
+        if not self._hand_base:
+            self._set_status(
+                'A mão ainda não informou onde estão os dedos: nada foi enviado.',
+                _CLR=DANGER)
+            return
+        self._apply_hand({**{j: sl.get() for j, sl in self.hand_sliders.items()},
+                          **digits})
+
+    def _apply_hand(self, vals: dict, grip_id: int | None = None,
+                    label: str | None = None) -> None:
+        """Leva a mão a `vals`. Com `grip_id`, a real vai pela preensão de
+        fábrica, que para sozinha no contato, e não recebe posição: ela
+        cancelaria a preensão."""
+        if self._cell_busy():
+            self._set_status('Ciclo em curso: aborte antes de mover a mão.',
+                             _CLR=WARN)
+            self._show_hand(self._hand_base)
+            return
         self._publish_hand_values(vals)
-        self._schedule_eci_posn(vals)
-        self.root.after_idle(self._update_hand_sliders, vals)
+        self._show_hand_command(vals)
+        if grip_id is not None:
+            self._send_eci_grip(
+                grip_id, f'{label} > {ECI_GRIP_NAMES[grip_id]}')
+        else:
+            self._schedule_eci_posn(vals)
+        if label:
+            self._set_status(f'Mão: {label}', _CLR=OK)
+
+    def _send_descent(self) -> None:
+        """Manda ao executor a descida extra, se mudou."""
+        try:
+            mm = self._descent_extra_var.get()
+        except tk.TclError:                 # campo vazio
+            return
+        if mm == self._descent_sent:
+            return
+        if not self._cli_param.service_is_ready():
+            self._set_status('Executor indisponível: descida não mudou.',
+                             _CLR=DANGER)
+            return
+        self._descent_sent = mm
+        self._cli_param.call_async(SetParameters.Request(parameters=[Parameter(
+            name='extra_descent_mm', value=ParameterValue(
+                type=ParameterType.PARAMETER_DOUBLE, double_value=float(mm)))]))
+        self._set_status(f'Descida extra: {mm:+d} mm.', _CLR=OK)
 
     def _make_pose_btn(self, parent, glyph: str, label: str,
                        accent: str, command):
@@ -1928,753 +1829,7 @@ class ManualControlNode(Node):
             w.bind('<Leave>', _leave)
         return wrap
 
-    def _apply_hand_extra_pose(self, name: str):
-        """Aplica uma pose de HAND_EXTRA_POSES — publica no Gazebo e,
-        se ECI ativo, manda o mesmo SetDigitPosn para a mão real."""
-        vals = dict(HAND_EXTRA_POSES.get(name, {}))
-        if not vals:
-            return
-        for j in HAND_JOINTS:
-            vals.setdefault(j, 0)
-        self._publish_hand_values(vals)
-        self._schedule_eci_posn(vals)
-        self.root.after_idle(self._update_hand_sliders, vals)
-        self._set_status(f'Pose da mão: {name}', _CLR=OK)
-
-    def _apply_hand(self, vals: dict, project_label: str | None = None):
-        """Aplicação direta (sem fechamento incremental). Usada por presets
-        de abertura, recipes que já usam atraso, etc."""
-        self._publish_hand_values(vals)
-        self.root.after_idle(self._update_hand_sliders, dict(vals))
-        if project_label and self._eci_enabled:
-            eci_id = PROJECT_GRIP_ECI.get(project_label)
-            if eci_id is not None:
-                eci_name = ECI_GRIP_NAMES.get(eci_id, str(eci_id))
-                self._send_eci_grip(eci_id, f'{project_label} > {eci_name}')
-
-    def _apply_eci_grip(self, name: str):
-        """Grips nativos COVVI usam o controlador interno do ECI no real
-        (já tem detecção de stall por corrente). No sim, dispara fechamento
-        incremental para a aproximação Gazebo equivalente."""
-        gazebo_vals = ECI_GRIP_GAZEBO[name]
-        self._send_eci_grip(ECI_GRIP_IDS[name], name)
-        self._smart_close(gazebo_vals, label=name)
-        self._set_status(f'ECI grip: {name} (fechamento incremental)', _CLR=OK)
-
-    # ──────────────────────────────────────────────────────── SMART CLOSE
-    def _max_sensor_value(self) -> int:
-        """Valor máximo de toque/corrente disponível para detecção de contato."""
-        if self._eci_enabled:
-            t = max(self._touch_values.values()) if self._touch_values else 0
-            c = max(self._current_values.values()) if self._current_values else 0
-            return max(t, c)
-        # Sim com FK real dos dedos: se há objeto na esteira, calcula a
-        # distância de cada ponta ao centro do AABB do objeto.
-        obj_bbox = self._current_object_bbox()
-        if obj_bbox is not None and _COLLISION_OK:
-            q_arm = _np.array([
-                math.radians(self.arm_sliders[j].get()) for j in ARM_JOINTS])
-            hand_state = self._current_hand_state()
-            tips = _fingertips_world(q_arm, hand_state)
-            cx, cy, cz, sx, sy, sz = obj_bbox
-            # Cada ponta: penalty pela "profundidade negativa" dentro do
-            # AABB (clearance < 0 = dentro).
-            max_force = 0
-            for finger, p in tips.items():
-                dx = abs(p[0] - cx) - sx / 2
-                dy = abs(p[1] - cy) - sy / 2
-                dz = abs(p[2] - cz) - sz / 2
-                # Distância máxima ao envelope (negativa = dentro)
-                outside = max(dx, dy, dz)
-                if outside < 0.01:  # < 1 cm do envelope = contato iminente
-                    # Mapa: outside=+1cm→0, outside=0→100, outside=−2cm→255
-                    f = int(max(0, min(255, (0.01 - outside) * 100 / 0.01 + 50)))
-                    if f > max_force:
-                        max_force = f
-            return max_force
-        # Fallback: proxy do comando quando não há FK / sem objeto
-        if self._conveyor_state.get('has_object'):
-            positions = [self.hand_sliders[j].get()
-                         for j in ('Thumb', 'Index', 'Middle', 'Ring', 'Little')]
-            max_pos = max(positions) if positions else 0
-            if max_pos > 60:
-                return max(0, int((max_pos - 60) * 2.5))
-        return 0
-
-    def _smart_close(self, target_vals: dict, *,
-                     n_steps: int = 12, step_ms: int = 80,
-                     touch_threshold: int = 70,
-                     label: str | None = None,
-                     project_label: str | None = None,
-                     attach_obj: str | None = None,
-                     cage_obj_class: str | None = None):
-        """Fechamento incremental com parada em contato."""
-        # Cage check (não-fatal) quando o caller passou contexto de objeto.
-        if cage_obj_class and _gx_cage_status is not None and _COLLISION_OK:
-            try:
-                q_arm = _np.array([
-                    math.radians(self.arm_sliders[j].get())
-                    for j in ARM_JOINTS])
-                hand_state_rad = {j: _hand_slider_to_rad(j, target_vals.get(j, 0))
-                                  for j in HAND_JOINTS}
-                cage = _gx_cage_status(q_arm, hand_state_rad, cage_obj_class)
-                tag = label or cage_obj_class
-                if not cage.valid:
-                    self.get_logger().warn(
-                        f'[{tag}:CAGE] {cage.summary()}')
-                else:
-                    self.get_logger().info(
-                        f'[{tag}:CAGE] gaiola válida — fechando')
-            except Exception as exc:  # FK ou sliders ausentes
-                self.get_logger().debug(
-                    f'[CAGE] check ignorado ({exc!r})')
-
-        start = {j: self.hand_sliders[j].get() for j in HAND_JOINTS}
-
-        if project_label and self._eci_enabled:
-            eci_id = PROJECT_GRIP_ECI.get(project_label)
-            if eci_id is not None:
-                eci_name = ECI_GRIP_NAMES.get(eci_id, str(eci_id))
-                self._send_eci_grip(eci_id, f'{project_label} > {eci_name}')
-
-        # Cancela qualquer fechamento em andamento
-        if getattr(self, '_smart_after', None) is not None:
-            try:
-                self.root.after_cancel(self._smart_after)
-            except Exception:
-                pass
-        self._smart_after = None
-        self._smart_stopped_label: str | None = label
-        self._smart_attach_obj = attach_obj
-
-        self._smart_close_step(start, dict(target_vals),
-                               1, n_steps, step_ms, touch_threshold)
-
-    def _smart_close_step(self, start: dict, target: dict,
-                           step: int, n_steps: int, step_ms: int,
-                           threshold: int):
-        # Detecção de contato — só após dar tempo de o dedo se mover
-        if step > 3:
-            sensor = self._max_sensor_value()
-            if sensor >= threshold:
-                self._set_status(
-                    f'Contato detectado (força={sensor}) — fechamento parou '
-                    f'em {int(100 * step / n_steps)}%.',
-                    _CLR=OK)
-                self._smart_after = None
-                # Item 1 — kinematic attach após encaixe perfeito
-                attach_obj = getattr(self, '_smart_attach_obj', None)
-                if attach_obj:
-                    self._attach_object(attach_obj)
-                return
-
-        if step > n_steps:
-            self._set_status('Fechamento completo (sem contato detectado).',
-                              _CLR=TEXT_DIM)
-            self._smart_after = None
-            # Mesmo sem contato (sim sem objeto, p.ex.), attach se pedido
-            attach_obj = getattr(self, '_smart_attach_obj', None)
-            if attach_obj:
-                self._attach_object(attach_obj)
-            return
-
-        alpha = step / n_steps
-        vals = {j: int(round(start[j] + alpha * (target[j] - start[j])))
-                for j in HAND_JOINTS}
-        self._publish_hand_values(vals)
-        self._schedule_eci_posn(vals)
-        self.root.after_idle(self._update_hand_sliders, dict(vals))
-
-        self._smart_after = self.root.after(
-            step_ms,
-            lambda: self._smart_close_step(start, target, step + 1,
-                                            n_steps, step_ms, threshold))
-
-    def _update_hand_sliders(self, vals: dict):
-        self._suppressing = True
-        try:
-            for j, v in vals.items():
-                self.hand_sliders[j].set(v)
-                self.hand_value_vars[j].set(self._fmt_hand(int(v)))
-        finally:
-            self._suppressing = False
-
-    # ──────────────────────────────────────────────────────── PICK CYCLE
-    def _cancel_pick_cycle(self):
-        after_id = getattr(self, '_pick_cycle_after', None)
-        if after_id is not None:
-            try:
-                self.root.after_cancel(after_id)
-            except Exception:
-                pass
-        self._pick_cycle_after = None
-
-    # 6-FASE PICK CYCLE (SDD §6)
-    _PHASE_NAMES = _POSES_PHASE_NAMES
-
-    def _set_phase_leds(self, phase_idx: int, status: str = 'in'):
-        """Atualiza os 6 LEDs do stepper de fase.
-          status: 'in' (amarelo), 'done' (verde), 'err' (vermelho),
-                  'reset' (cinza).
-        """
-        if not hasattr(self, '_phase_leds'):
-            return
-        for i, led in enumerate(self._phase_leds):
-            if i < phase_idx:
-                led.set_state(OK)
-            elif i == phase_idx:
-                color = {'in': WARN, 'done': OK,
-                         'err': DANGER, 'reset': TEXT_MUTED}[status]
-                led.set_state(color)
-            else:
-                led.set_state(TEXT_MUTED)
-
-    def _reset_phase_leds(self):
-        if hasattr(self, '_phase_leds'):
-            for led in self._phase_leds:
-                led.set_state(TEXT_MUTED)
-
-    def _attach_object(self, obj_class: str) -> None:
-        """No-op — grasp por contato físico não usa attach cinemático."""
-        return
-
-    def _detach_object(self, obj_class: str | None = None) -> None:
-        """No-op — liberar = abrir a mão (handled pelo chamador)."""
-        return
-
-    def _publish_tcp_target(self, p_world: tuple, label: str = 'tcp_target'):
-        """T27: publica frame TCP-alvo em world para inspeção no RViz."""
-        if self._tf_br is None or TransformStamped is None:
-            return
-        try:
-            t = TransformStamped()
-            t.header.stamp = self.get_clock().now().to_msg()
-            t.header.frame_id = 'world'
-            t.child_frame_id = label
-            t.transform.translation.x = float(p_world[0])
-            t.transform.translation.y = float(p_world[1])
-            t.transform.translation.z = float(p_world[2])
-            t.transform.rotation.w = 1.0
-            self._tf_br.sendTransform(t)
-        except Exception:
-            pass
-
-    # Limite máximo de descida extra (mm) por objeto — proteção contra
-    # avanço da palma/fingertips para baixo do topo do objeto.
-    _MAX_DESCENT_EXTRA_MM = {
-        'frasco': 15,   # palma a 0.92m; topo 0.896m → margem efetiva ~20mm
-        'ampola': 0,    # TCP já no topo do objeto — descer mais esmaga
-        'tubo':   10,   # garra lateral — pequena folga em −Y
-    }
-
-    def _adjusted_pick_pose(self, obj_class: str,
-                             descent_extra_mm: float,
-                             base_pose: dict | None = None) -> dict:
-        """Devolve a pose de pick com descida extra aplicada (mm). Valor
-        POSITIVO ⇒ palma DESCE mais antes de fechar a mão. Aproximação
-        cinemática linear (calibrada por scripts/tune_descent.py): cada
-        10 mm de descida ≈ +0.2° em joint2 com −0.8° em joint3.
-        """
-        base = dict(base_pose if base_pose is not None
-                    else PICK_POSES_DEG[obj_class])
-        max_d = self._MAX_DESCENT_EXTRA_MM.get(obj_class, 0)
-        if descent_extra_mm > max_d:
-            self._set_status(
-                f'[clamp] descent_extra {descent_extra_mm:.0f}mm > limite '
-                f'{max_d}mm para {obj_class} — usando {max_d}mm '
-                f'(palma não passa do topo do objeto).', _CLR=WARN)
-            descent_extra_mm = float(max_d)
-        if abs(descent_extra_mm) < 1e-3:
-            return base
-        d = descent_extra_mm / 10.0
-        base['joint2'] = base.get('joint2', 0.0) + 0.2 * d
-        base['joint3'] = base.get('joint3', 0.0) - 0.8 * d
-        return base
-
-    def _do_pick_cycle(self, obj_class: str, step_by_step: bool = False,
-                        hover_only: bool = False,
-                        descent_extra_mm: float | None = None):
-        """Ciclo de pick em 6 fases (SDD §6):
-          F1 pre-approach (articular, mão aberta)
-          F2 approach     (Cartesiano curto, mão aberta)
-          F3 mão aberta   (sem pré-shape: o fechamento só ocorre em F5)
-          F4 descend/advance (Cartesiano final ao TCP de grasp)
-          F5 close        (smart_close incremental com detecção de toque)
-          F6 lift         (Cartesiano de volta à pre-approach)
-        """
-        if obj_class not in PICK_POSES_DEG:
-            self._set_status(f'Objeto desconhecido: {obj_class}',
-                              _CLR=DANGER)
-            return
-        grip_key      = OBJ_GRIP[obj_class]
-
-        # Poses recentradas na posição REAL do objeto O objeto é o alvo —
-        # não a coordenada canônica.
-        obj_world = self._pick_obj_world()
-        dyn_pre = dyn_appr = dyn_pick = None
-        if obj_world is not None:
-            try:
-                from .poses import solve_grasp_poses_at_world
-                dyn_pre, dyn_appr, dyn_pick = solve_grasp_poses_at_world(
-                    obj_class, obj_world, relax=True)
-            except Exception:
-                dyn_pre = dyn_appr = dyn_pick = None
-        if dyn_pick is not None:
-            pre_pose, approach_pose = dyn_pre, dyn_appr
-            self._set_status(
-                f'{obj_class}: poses IK na posição real do objeto '
-                f'({obj_world[0]:.3f}, {obj_world[1]:.3f}, '
-                f'{obj_world[2]:.3f}).', _CLR=OK)
-        else:
-            pre_pose      = PRE_APPROACH_POSES_DEG[obj_class]
-            approach_pose = APPROACH_POSES_DEG[obj_class]
-            if obj_world is not None:
-                self._set_status(
-                    f'{obj_class}: IK dinâmica falhou — usando poses '
-                    f'canônicas (objeto pode estar fora do alcance).',
-                    _CLR=WARN)
-
-        if descent_extra_mm is None and hasattr(self, '_descent_extra_var'):
-            try:
-                descent_extra_mm = float(self._descent_extra_var.get())
-            except Exception:
-                descent_extra_mm = 0.0
-        descent_extra_mm = descent_extra_mm or 0.0
-        grasp_pose    = self._adjusted_pick_pose(obj_class, descent_extra_mm,
-                                                  base_pose=dyn_pick)
-        grip_target   = HAND_GRIPS[grip_key]
-
-        # Timings entre fases. O comando de braço usa `time_sl` como duração
-        # da trajetória JointTrajectory.
-        traj_ms     = int(float(self.time_sl.get()) * 1000)
-        base_ms     = traj_ms + 250
-        approach_ms = max(900, traj_ms + 400)
-        descend_ms  = max(1500, traj_ms + 800)  # +800ms settle pós-descida
-        preshape_ms = 700
-        close_ms    = 12 * 80 + 400
-        lift_ms     = max(1100, base_ms)
-
-        self._cancel_pick_cycle()
-        self._step_by_step = bool(step_by_step)
-        self._step_pending = None
-        self._reset_phase_leds()
-
-        # T27: publica frame TCP-alvo para cada fase (visualizável no RViz).
-        try:
-            from .poses import (recenter_tcp_targets,
-                                  PRE_APPROACH_TCP_WORLD as _PRE_T,
-                                  APPROACH_TCP_WORLD_BY_OBJ as _APP_T,
-                                  PICK_TCP_WORLD as _PICK_T)
-            tcps = (recenter_tcp_targets(obj_class, obj_world)
-                    if obj_world is not None else None)
-            if tcps is None:
-                tcps = (_PRE_T[obj_class], _APP_T[obj_class],
-                        _PICK_T[obj_class])
-            self._publish_tcp_target(tcps[0], 'tcp_pre')
-            self._publish_tcp_target(tcps[1], 'tcp_appr')
-            self._publish_tcp_target(tcps[2], 'tcp_pick')
-        except Exception:
-            pass
-
-        def _go(idx: int, msg: str, after_ms: int, action, next_fn):
-            self._set_phase_leds(idx, 'in')
-            self._set_status(msg, _CLR=WARN)
-            action()
-            if self._step_by_step:
-                # Aguarda usuário clicar em "Próxima fase"
-                self._step_pending = next_fn
-                self._set_status(
-                    f'{msg}  [aguardando ▶ Próxima fase…]', _CLR=WARN)
-                if hasattr(self, '_btn_next_phase'):
-                    self._btn_next_phase.config(state='normal')
-                return
-            self._pick_cycle_after = self.root.after(after_ms, next_fn)
-
-        # F1
-        def _f1():
-            _go(0, f'[F1] {obj_class}: pre-approach (mão aberta)…',
-                approach_ms,
-                lambda: (self._apply_hand(HAND_OPEN),
-                         self._apply_arm(pre_pose)),
-                _f2)
-
-        # F2
-        def _f2():
-            self._set_phase_leds(0, 'done')
-            _go(1, f'[F2] {obj_class}: approach (5 cm antes)…',
-                approach_ms,
-                lambda: self._apply_arm(approach_pose),
-                _f3)
-
-        # F3 — SEM pré-shape. A mão permanece TOTALMENTE ABERTA durante toda
-        # a descida; o fechamento acontece SOMENTE em F5, após o braço estar
-        # de fato sobre o objeto.
-        def _f3():
-            self._set_phase_leds(1, 'done')
-            _go(2, f'[F3] {obj_class}: mão aberta (sem pré-shape)…',
-                preshape_ms,
-                lambda: self._apply_hand(HAND_OPEN),
-                _f4)
-
-        # F4 — descida final com mão AINDA aberta. A próxima fase só dispara
-        # DEPOIS que o braço efetivamente chegou em `grasp_pose` (gating por
-        # /joint_states, tolerância 1.5°).
-        def _f4():
-            self._set_phase_leds(2, 'done')
-            next_after_f4 = _hover_done if hover_only else _f5
-            self._set_phase_leds(3, 'in')
-            self._set_status(
-                f'[F4] {obj_class}: descida final '
-                f'(extra={descent_extra_mm:+.0f}mm, mão aberta)…',
-                _CLR=WARN)
-            self._apply_arm(grasp_pose)
-            if self._step_by_step:
-                self._step_pending = next_after_f4
-                self._set_status(
-                    f'[F4] {obj_class}: descida final '
-                    f'(extra={descent_extra_mm:+.0f}mm)  '
-                    f'[aguardando ▶ Próxima fase…]', _CLR=WARN)
-                if hasattr(self, '_btn_next_phase'):
-                    self._btn_next_phase.config(state='normal')
-                return
-            # Gating: espera o braço chegar (tolerância 1.5°) ou
-            # estourar timeout (descend_ms + 1500ms de margem) antes
-            # de disparar a F5.
-            self._wait_arm_then(grasp_pose, next_after_f4,
-                                  timeout_ms=descend_ms + 1500,
-                                  tol_deg=1.5, poll_ms=50)
-
-        # Hover-only: para após F4, mantendo a mão ABERTA
-        def _hover_done():
-            self._set_phase_leds(3, 'done')
-            self._pick_cycle_after = None
-            self._step_pending = None
-            if hasattr(self, '_btn_next_phase'):
-                self._btn_next_phase.config(state='disabled')
-            self._set_status(
-                f'Hover: {obj_class} ({grip_key}) — '
-                f'palma sobre o objeto, mão ABERTA. Use "Close" '
-                f'para fechar e attachar.', _CLR=OK)
-
-        # F5 — attach IMEDIATO + smart_close para realismo visual.
-        def _f5():
-            self._set_phase_leds(3, 'done')
-            self._set_phase_leds(4, 'in')
-            self._set_status(
-                f'[F5] {obj_class}: attach + fechando {grip_key}…',
-                _CLR=WARN)
-            # 1) Fixa o objeto ao TCP da mão IMEDIATAMENTE — não espera
-            #    contato físico. A geometria de F4 já garante alinhamento
-            #    (palma sobre frasco · TCP no topo da ampola · TCP no
-            #    centro do tubo). O objeto fica colado ao TCP via
-            #    grasp_attacher_node, independente de force-closure.
-            self._attach_object(obj_class)
-            # 2) Fecha a mão COMPLETAMENTE até o grip alvo — sem parar
-            #    em contato (touch_threshold=999), pois o objeto já está
-            #    attachado e queremos os dedos visualmente envolvendo a
-            #    geometria do objeto. attach_obj=None pois já fizemos.
-            self._smart_close(grip_target, label=grip_key,
-                              project_label=grip_key,
-                              attach_obj=None,
-                              touch_threshold=999,
-                              cage_obj_class=obj_class)
-            if self._step_by_step:
-                self._step_pending = _f6
-                if hasattr(self, '_btn_next_phase'):
-                    self._btn_next_phase.config(state='normal')
-                return
-            self._pick_cycle_after = self.root.after(close_ms, _f6)
-
-        # F6
-        def _f6():
-            self._set_phase_leds(4, 'done')
-            _go(5, f'[F6] {obj_class}: lift (mão fechada)…',
-                lift_ms,
-                lambda: self._apply_arm(pre_pose),
-                _done)
-
-        def _done():
-            self._set_phase_leds(5, 'done')
-            self._pick_cycle_after = None
-            self._step_pending = None
-            if hasattr(self, '_btn_next_phase'):
-                self._btn_next_phase.config(state='disabled')
-            self._set_status(
-                f'Pick completo: {obj_class} ({grip_key}).', _CLR=OK)
-
-        _f1()
-
-    def _step_next_phase(self):
-        """Avança para a próxima fase no modo step-by-step."""
-        nxt = getattr(self, '_step_pending', None)
-        if nxt is None:
-            return
-        self._step_pending = None
-        if hasattr(self, '_btn_next_phase'):
-            self._btn_next_phase.config(state='disabled')
-        nxt()
-
-    def _abort_pick_cycle(self):
-        """Aborta o ciclo em curso."""
-        self._cancel_pick_cycle()
-        self._step_pending = None
-        if hasattr(self, '_btn_next_phase'):
-            self._btn_next_phase.config(state='disabled')
-        if hasattr(self, '_phase_leds'):
-            # marca a fase atual como vermelho
-            for i, led in enumerate(self._phase_leds):
-                # primeira não verde = fase atual
-                pass
-        self._set_status('Ciclo abortado pelo operador.', _CLR=DANGER)
-
-    def _do_hover(self, obj_class: str):
-        """Modo Hover (T29): executa F1-F4 (pre, approach, preshape,
-        descida) e PARA — mantém a mão em pré-shape sobre o objeto,
-        pronto para o operador ajustar fino antes do close."""
-        self._do_pick_cycle(obj_class, step_by_step=False, hover_only=True)
-
-    def _do_close_after_hover(self):
-        """Fecha a mão usando o grip do objeto atualmente detectado.
-        Complementa o modo Hover — F5 manual após posicionamento."""
-        obj = self._last_detection or self._conveyor_state.get('current_obj')
-        if not obj or obj not in OBJ_GRIP:
-            self._set_status(
-                'Sem objeto detectado para fechar — spawne primeiro.',
-                _CLR=DANGER)
-            return
-        grip_key = OBJ_GRIP[obj]
-        self._set_status(
-            f'[Close pós-hover] {obj} → {grip_key}', _CLR=WARN)
-        self._smart_close(HAND_GRIPS[grip_key],
-                          label=grip_key, project_label=grip_key,
-                          attach_obj=obj, cage_obj_class=obj)
-
-    def _do_approach_only(self, obj_class: str):
-        """Move o braço para pre_approach e aplica pré-shape, sem fechar.
-        Usado pelo card "Approach por objeto" da aba Mão. Recentra a
-        pose na posição real do objeto quando disponível."""
-        if obj_class not in PRE_APPROACH_POSES_DEG:
-            return
-        grip_key  = OBJ_GRIP[obj_class]
-        preshape  = HAND_PRESHAPE[grip_key]
-        pre_pose  = PRE_APPROACH_POSES_DEG[obj_class]
-        obj_world = self._pick_obj_world()
-        if obj_world is not None:
-            try:
-                from .poses import solve_grasp_poses_at_world
-                dyn_pre, _, dyn_pick = solve_grasp_poses_at_world(
-                    obj_class, obj_world, relax=True)
-                if dyn_pick is not None:
-                    pre_pose = dyn_pre
-            except Exception:
-                pass
-        self._apply_hand(HAND_OPEN)
-        self._apply_arm(pre_pose)
-        # aplica pré-shape após pequena pausa (dá tempo de o braço sair de
-        # qualquer pose anterior antes de mexer os dedos)
-        self.root.after(600, lambda: self._apply_hand(preshape))
-        self._set_status(
-            f'Approach {obj_class}: {OBJ_APPROACH_DESC[obj_class]}',
-            _CLR=OK)
-
-    def _do_delivery(self):
-        """Entrega em 4 sub-fases (SDD §7):
-          F1' pre-deliver  — articular, mão fechada
-          F2' descend bin  — Cartesiano -Z, mão fechada
-          F3' release      — abre a mão
-          F4' retract      — Cartesiano +Z, mão aberta
-        Para o tubo, mantém-se a orientação lateral até F3'.
-        """
-        obj = self._last_detection
-        if obj is None or obj not in DELIVERY_POSES_DEG:
-            self._set_status(
-                'Nenhum objeto detectado — spawne antes de entregar.',
-                _CLR=DANGER)
-            return
-        box_color = {'frasco': 'vermelha', 'tubo': 'verde',
-                     'ampola': 'azul'}[obj]
-        move_ms = int(float(self.time_sl.get()) * 1000) + 250
-
-        self._cancel_pick_cycle()
-        self._set_status(
-            f"[F1'] Levando {obj} → caixa {box_color}…", _CLR=WARN)
-        self._apply_arm(DELIVERY_POSES_DEG[obj])
-
-        # Para descida na caixa: replica DELIVERY_POSES_DEG mas com joint2
-        # abaixado em ~5° (≈10 cm Cartesianos top-down) — pose de descent.
-        descent_pose = dict(DELIVERY_POSES_DEG[obj])
-        descent_pose['joint2'] = descent_pose.get('joint2', -30.0) - 5.0
-
-        def _phase_descend():
-            self._set_status(
-                f"[F2'] Descendo na caixa {box_color}…", _CLR=WARN)
-            self._apply_arm(descent_pose)
-            self._pick_cycle_after = self.root.after(
-                max(900, move_ms), _phase_release)
-
-        def _phase_release():
-            self._set_status(
-                f"[F3'] Liberando {obj} na caixa {box_color}.", _CLR=WARN)
-            # Detach ANTES de abrir a mão para o objeto cair na caixa
-            self._detach_object(obj)
-            self._apply_hand(HAND_OPEN)
-            self._pick_cycle_after = self.root.after(
-                900, _phase_retreat)
-
-        def _phase_retreat():
-            self._set_status(
-                "[F4'] Retornando à pré-entrega…", _CLR=WARN)
-            self._apply_arm(DELIVERY_POSES_DEG[obj])
-            self._pick_cycle_after = self.root.after(
-                move_ms, _phase_done)
-
-        def _phase_done():
-            self._pick_cycle_after = None
-            self._set_status(
-                f'Entrega completa: {obj} → caixa {box_color}.',
-                _CLR=OK)
-
-        self._pick_cycle_after = self.root.after(move_ms, _phase_descend)
-
-    # ──────────────────────────────────────────────────────── PUBLISH
-    def _publish_arm(self):
-        if not self._ready:
-            return
-        positions = [math.radians(self.arm_sliders[j].get()) for j in ARM_JOINTS]
-        self._publish_arm_positions(positions)
-
-    # Sistema de colisão (braço+mão+dedos vs cenário)
-    def _current_object_bbox(self):
-        """AABB world do objeto atualmente na pick station, ou None."""
-        if not _COLLISION_OK:
-            return None
-        obj = self._conveyor_state.get('current_obj')
-        if not obj or not self._conveyor_state.get('has_object'):
-            return None
-        return _GX_PICK_BBOX.get(obj)
-
-    def _current_hand_state(self) -> dict:
-        """Estado atual da mão (sliders) convertido para ângulos primários (rad)."""
-        if not hasattr(self, 'hand_sliders'):
-            return {j: _HAND_DRIVER_MIN[j] for j in HAND_JOINTS}
-        return {j: _hand_slider_to_rad(j, self.hand_sliders[j].get())
-                for j in HAND_JOINTS}
-
-    def _current_arm_q(self):
-        """Posição atual do braço lida dos sliders, em radianos."""
-        if not _COLLISION_OK:
-            return None
-        return _np.array([
-            math.radians(self.arm_sliders[j].get()) for j in ARM_JOINTS])
-
-    def _path_max_safe_alpha(self, q_start, q_end, n: int = 20,
-                              hand_state_override: dict | None = None
-                              ) -> float:
-        """Maior alpha em [0,1] sobre o segmento `q_start→q_end` que ainda
-        está livre de colisão. Verifica:
-          • links 4-6 do braço vs _WORLD_OBSTACLES
-          • envelope da mão COVVI (palma + dedos) vs _WORLD_OBSTACLES
-          • cada ponta de dedo (FK por dedo) vs _WORLD_OBSTACLES
-        """
-        if not _COLLISION_OK:
-            return 1.0
-        if hand_state_override is not None:
-            hand_state = hand_state_override
-        else:
-            hand_state = self._current_hand_state()
-        # Margens reduzidas (5 mm) — antes 20 mm gerava falsos positivos
-        # em poses legítimas de pre-approach lateral do tubo.
-        m_arm = 0.005
-        m_hand = 0.005
-        m_fingers = 0.005
-        for i in range(1, n + 1):
-            alpha = i / n
-            q_i = q_start + alpha * (q_end - q_start)
-            ok_arm, _ = _gx_arm_clears_world(
-                q_i, links=(4, 5, 6), margin=m_arm)
-            ok_hand_env = _hand_clears_world(
-                q_i, hand_state=hand_state, margin=m_hand)
-            ok_fingers, _ = _fingers_clear_objects(
-                q_i, hand_state, object_bbox=None,
-                check_world=True, margin=m_fingers)
-            if not (ok_arm and ok_hand_env and ok_fingers):
-                return max(0.0, (i - 1) / n - 0.02)
-        return 1.0
-
-    def _collision_safe_arm(self, target_rad,
-                             hand_state_override: dict | None = None):
-        """Retorna (q_seguro|None, foi_bloqueado)."""
-        if not _COLLISION_OK or not getattr(self, '_collision_enabled', False):
-            return _np.array(target_rad), False
-        start = self._current_arm_q()
-        if start is None:
-            return _np.array(target_rad), False
-        target = _np.array(target_rad)
-        alpha = self._path_max_safe_alpha(start, target,
-                                            hand_state_override=hand_state_override)
-        if alpha >= 0.999:
-            return target, False
-        if alpha <= 0.001:
-            return None, True   # bloqueio total: não publica
-        safe = start + alpha * (target - start)
-        return safe, True
-
-    def _publish_arm_positions(self, positions_rad: list,
-                                  hand_state_override: dict | None = None):
-        if not self._ready:
-            return
-
-        out_positions: list
-        if _COLLISION_OK and getattr(self, '_collision_enabled', False):
-            safe_q, blocked = self._collision_safe_arm(
-                positions_rad, hand_state_override=hand_state_override)
-            if blocked and safe_q is None:
-                # Totalmente bloqueado: não move o braço, apenas avisa.
-                # Re-sincroniza sliders com a posição ATUAL (não teleporta).
-                cur = self._current_arm_q()
-                if cur is not None:
-                    cur_deg = {j: int(round(math.degrees(cur[i])))
-                               for i, j in enumerate(ARM_JOINTS)}
-                    self.root.after_idle(self._update_arm_sliders, cur_deg)
-                self._set_status(
-                    'Movimento bloqueado pela colisão — braço permanece '
-                    'na posição atual. Desabilite o check no header se '
-                    'quiser forçar.', _CLR=WARN)
-                return
-            out_positions = [float(v) for v in safe_q]
-            self._last_safe_q = _np.array(out_positions)
-            if blocked:
-                safe_deg = {j: int(round(math.degrees(out_positions[i])))
-                            for i, j in enumerate(ARM_JOINTS)}
-                self.root.after_idle(self._update_arm_sliders, safe_deg)
-                self._set_status(
-                    'Colisão prevista — braço parado antes do obstáculo.',
-                    _CLR=WARN)
-        else:
-            out_positions = list(positions_rad)
-            if _COLLISION_OK:
-                self._last_safe_q = _np.array(out_positions)
-
-        msg = JointTrajectory()
-        msg.joint_names = list(ARM_JOINTS)
-        pt = JointTrajectoryPoint()
-        pt.positions = out_positions
-        dur = float(self.time_sl.get())
-        pt.time_from_start = Duration(sec=int(dur),
-                                       nanosec=int((dur - int(dur)) * 1e9))
-        msg.points.append(pt)
-        self.arm_pub.publish(msg)
-
-    def _publish_hand(self):
-        if not self._ready:
-            return
-        vals = {j: self.hand_sliders[j].get() for j in HAND_JOINTS}
-        self._publish_hand_values(vals)
-        self._schedule_eci_posn(vals)
-
     def _publish_hand_values(self, vals: dict):
-        if not self._ready:
-            return
         primary_rad = {j: _hand_slider_to_rad(j, vals[j]) for j in HAND_JOINTS}
         names = list(HAND_JOINTS)
         positions = [primary_rad[j] for j in HAND_JOINTS]
@@ -2691,25 +1846,60 @@ class ManualControlNode(Node):
         self.hand_pub.publish(msg)
 
     # ──────────────────────────────────────────────────────── STATUS
+    def _show_cell(self, cell: dict) -> None:
+        """Novo /cell/status: LEDs das fases, barra e a mão real junto."""
+        n, known = cell['hand_n'], self._cell_hand_n
+        self._cell_hand_n = n
+        # O que o executor já tinha mandado antes desta tela não se repete.
+        if known is not None and n > known:
+            vals = {j: _hand_rad_to_slider(j, cell['hand'][j]) for j in HAND_JOINTS}
+            self._show_hand_command(vals)
+            self._schedule_eci_posn(vals)
+
+        self._btn_next_phase.config(
+            state='normal' if cell.get('waiting') else 'disabled')
+        holding = cell.get('holding')
+        self._btn_entrega.config(state='normal' if holding else 'disabled')
+        self._entrega_hint.config(
+            text=(f'Na mão: {holding}, para a caixa '
+                  f'{_BOX_COLOR[OBJ_BIN[holding]]}.' if holding
+                  else 'Nada na mão.'),
+            fg=TEXT if holding else TEXT_MUTED)
+
+        state = cell['state']
+        if state == self._cell_state:
+            return
+        first, self._cell_state = self._cell_state is None, state
+        phase, _, detail = state.partition(':')
+        colors = self._phase_colors
+        running = colors.get(self._phase) == WARN
+        if phase in PHASES:
+            if phase == 'APPROACH':
+                colors.update(dict.fromkeys(PHASES, TEXT_MUTED))    # nova pega
+            elif running:
+                colors[self._phase] = OK
+            self._phase, colors[phase] = phase, WARN
+            self._set_status(f'{PHASES[phase]}  {detail}', _CLR=WARN)
+        elif phase in ('FALHA', 'PARADO'):
+            # A falha é repetida depois da volta à Home: o vermelho fica na fase
+            # em que ela aconteceu.
+            if running:
+                colors[self._phase] = (
+                    OK if DANGER in colors.values() else DANGER)
+            if not first:
+                self._set_status(f'{phase.capitalize()}: {detail}', _CLR=DANGER)
+        elif phase == 'IDLE' and not first:
+            if running:
+                colors[self._phase] = OK
+            self._set_status('Pronto.', _CLR=OK)
+        for name, led in self._phase_leds.items():
+            led.set_state(colors[name])
+
     def _set_status(self, msg: str, _CLR=TEXT):
         self.status_var.set(msg)
         self.status_lbl.configure(fg=_CLR)
 
-    def _spin_ros(self):
-        try:
-            rclpy.spin_once(self, timeout_sec=0.0)
-        except Exception:
-            return
-        self.root.after(20, self._spin_ros)
-
     def _poll_status(self):
-        try:
-            while True:
-                msg, color = self._status_q.get_nowait()
-                self._set_status(msg, _CLR=color)
-        except queue.Empty:
-            pass
-
         cs = self._conveyor_state
         if cs:
             obj = cs.get('current_obj', 'none')
@@ -2721,20 +1911,6 @@ class ManualControlNode(Node):
                 self._mon_belt.config(text=obj if has else 'vazia')
 
         det = self._last_detection
-        if hasattr(self, '_entrega_hint'):
-            if det in DELIVERY_POSES_DEG:
-                box_color = {'frasco': 'vermelha', 'tubo': 'verde',
-                             'ampola': 'azul'}[det]
-                clr = {'frasco': COLOR_FRASCO, 'tubo': COLOR_TUBO,
-                       'ampola': COLOR_AMPOLA}[det]
-                self._entrega_hint.config(
-                    text=f'Pronto para entregar {det} na caixa {box_color}.',
-                    fg=clr)
-                self._btn_entrega.config(state='normal')
-            else:
-                self._entrega_hint.config(
-                    text='Aguardando detecção da câmera…', fg=TEXT_MUTED)
-                self._btn_entrega.config(state='disabled')
         if hasattr(self, '_mon_det'):
             self._mon_det.config(text=det if det else 'nenhum')
 
@@ -2758,47 +1934,29 @@ class ManualControlNode(Node):
                 )
                 self._eci_posn_lbl.config(text=posn_str)
 
-        # Atualização do bargraph de forças
-        if hasattr(self, '_force_widgets'):
-            sim_tips = None
-            obj_bbox = None
-            if (not self._eci_enabled) and _COLLISION_OK \
-                    and hasattr(self, 'hand_sliders'):
-                obj_bbox = self._current_object_bbox()
-                if obj_bbox is not None:
-                    q_arm = _np.array([
-                        math.radians(self.arm_sliders[j].get())
-                        for j in ARM_JOINTS])
-                    sim_tips = _fingertips_world(q_arm,
-                                                  self._current_hand_state())
+        self._refresh_hand_power_btn()
+        if self._eci_enabled:
+            ok = bool(self._eci_posn)
+            self._led_eci.set_state(OK if ok else WARN)
+            self._lbl_eci.config(
+                text=self._eci_prefix if ok else 'aguardando a posição dos dedos',
+                fg=HEADER_FG)
 
-            for finger in ('Thumb', 'Index', 'Middle', 'Ring', 'Little'):
-                if self._eci_enabled:
-                    t = self._touch_values.get(finger, 0)
-                    c = self._current_values.get(finger, 0)
-                    val = max(t, c)
-                elif sim_tips is not None and finger in sim_tips and obj_bbox:
-                    # Sim com FK: força do dedo ∝ proximidade/penetração no AABB
-                    p = sim_tips[finger]
-                    cx, cy, cz, sx, sy, sz = obj_bbox
-                    dx = abs(p[0] - cx) - sx / 2
-                    dy = abs(p[1] - cy) - sy / 2
-                    dz = abs(p[2] - cz) - sz / 2
-                    outside = max(dx, dy, dz)
-                    if outside < 0.02:
-                        val = int(max(0, min(255,
-                                  (0.02 - outside) * 100 / 0.01)))
-                    else:
-                        val = 0
-                else:
-                    # Sem objeto / colisão indisponível: comando como proxy
-                    cmd = (self.hand_sliders[finger].get()
-                           if hasattr(self, 'hand_sliders')
-                           and finger in self.hand_sliders else 0)
-                    val = int(cmd * 255 / 200)
-                self._update_force_bar(finger, val)
+        # Atualização do bargraph de forças
+        for finger in _FINGERS:
+            self._update_force_bar(
+                finger, max(self._touch_values.get(finger, 0),
+                            self._current_values.get(finger, 0))
+                if self._eci_enabled else self._sim_force.get(finger, 0))
 
         self.root.after(400, self._poll_status)
+
+
+def _spin(node):
+    try:
+        rclpy.spin(node)
+    except ExternalShutdownException:
+        pass
 
 
 def main(args=None):
@@ -2810,15 +1968,15 @@ def main(args=None):
 
     rclpy.init(args=args)
     node = ManualControlNode(root=root)
+    signal.signal(signal.SIGINT, lambda *_: root.quit())
+    thread = threading.Thread(target=_spin, args=(node,), daemon=True)
+    thread.start()
     try:
         root.mainloop()
     finally:
-        try:
-            node.destroy_node()
-        except Exception:
-            pass
-        if rclpy.ok():
-            rclpy.shutdown()
+        node._stop_hand_driver()    # o driver da mão não sobrevive ao painel
+        rclpy.try_shutdown()
+        thread.join()               # sair com o DDS ainda girando aborta
 
 
 if __name__ == '__main__':
