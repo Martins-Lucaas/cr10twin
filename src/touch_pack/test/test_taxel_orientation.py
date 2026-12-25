@@ -103,8 +103,8 @@ def test_fonte_e_gui_concordam_sobre_a_orientacao():
 # testes prendem a divergência para que ninguém a "conserte" sem querer.
 
 def test_visualizador_diverge_das_planilhas_de_proposito():
-    """snapshot() (tela) sai girado 180° em relação a
-    latest_voltages_and_time() (sensors.csv). Se este teste falhar, alguém
+    """snapshot() (tela) sai girado 180° em relação ao frame entregue com a
+    amostra (sensors.csv). Se este teste falhar, alguém
     religou a tela às planilhas — confira se foi intencional."""
     pytest.importorskip('serial')
     import numpy as np
@@ -115,10 +115,11 @@ def test_visualizador_diverge_das_planilhas_de_proposito():
 
     src = TouchSensorSource(port=None, rows=5, cols=5, has_total=False,
                             udp_broadcast=False)
+    amostras = []
     src._parse_line(
-        'ADC,' + ','.join(str(1000 + i) for i in range(N)) + ',t=1', [])
+        'ADC,' + ','.join(str(1000 + i) for i in range(N)) + ',t=1', amostras)
 
-    planilha, _ = src.latest_voltages_and_time()   # caminho do sensors.csv
+    planilha = amostras[0][1]                      # caminho do sensors.csv
     tela = src.snapshot()['volt']                  # caminho do TouchFigure
 
     assert np.allclose(tela, planilha[::-1, ::-1]), (
@@ -134,9 +135,11 @@ def test_planilha_continua_fisica_apesar_da_tela():
     src = TouchSensorSource(port=None, rows=5, cols=5, has_total=False,
                             udp_broadcast=False)
     # Valor = índice do firmware; o físico 00 é o último que o firmware emite.
-    src._parse_line('ADC,' + ','.join(str(i) for i in range(N)) + ',t=1', [])
+    amostras = []
+    src._parse_line('ADC,' + ','.join(str(i) for i in range(N)) + ',t=1',
+                    amostras)
 
-    planilha, _ = src.latest_voltages_and_time()
+    planilha = amostras[0][1]
     # v00 é a posição [0,0] e tem de carregar o valor 24 (o físico 00).
     assert round(planilha[0, 0] * 4095.0 / 3.3) == 24
     assert round(planilha[4, 4] * 4095.0 / 3.3) == 0

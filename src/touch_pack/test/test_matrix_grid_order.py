@@ -212,7 +212,7 @@ def test_the_preview_ring_matches_the_one_the_robot_will_probe():
     preview mentiria sobre onde o robô encosta."""
     src = (_PKG / 'gui_matrix.py').read_text(encoding='utf-8')
     assert 'probe_ring_from_grid' in src
-    explorer = (_PKG / 'tactile_explorer.py').read_text(encoding='utf-8')
+    explorer = (_PKG / 'explorer_attack.py').read_text(encoding='utf-8')
     assert 'probe_ring_from_grid' in explorer
 
 

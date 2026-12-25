@@ -125,6 +125,20 @@ def test_send_dash_closes_the_socket_when_it_dies():
     assert drv._dash is None
 
 
+def test_send_dash_com_o_socket_fechado_por_outra_thread():
+    """O Disconnect fecha o socket com o heartbeat ou o movimento salvo no
+    meio de um comando: vinha um OSError cru, que ninguém tratava."""
+    class _Fechado(_FakeSock):
+        def settimeout(self, t):
+            raise OSError(9, 'Bad file descriptor')
+
+        recv = sendall = settimeout
+
+    with pytest.raises(CR10RealDriverError):
+        _driver_with(_Fechado([]))._send_dash('RobotMode()')
+    assert _driver_with(_Fechado([])).robot_mode() is None
+
+
 # ── Drenagem espera ACK em voo só quando houve ServoJ ─────────────────
 
 def test_drain_is_non_blocking_without_servoj():

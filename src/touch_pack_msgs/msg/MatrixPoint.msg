@@ -17,10 +17,16 @@ float64 origin_y_m
 float64 origin_z_m
 
 # TCP MEDIDO via FK no fim do HOLD (mundo URDF, m) — onde o toque de fato
-# aconteceu. A diferença para o planejado é o erro de posicionamento.
+# aconteceu.
 float64 tcp_x_m
 float64 tcp_y_m
 float64 tcp_z_m
+
+# O mesmo toque nos eixos do PLANO da grade, relativo à origem (mm): numa
+# grade inclinada eles não são o X e o Y do mundo. A diferença para plan_* é
+# o erro de posicionamento.
+float32 rel_x_mm
+float32 rel_y_mm
 
 float32 setpoint_n          # setpoint pedido (force_n do start)
 float32 force_n             # força medida no fim do HOLD — o que foi ATINGIDO

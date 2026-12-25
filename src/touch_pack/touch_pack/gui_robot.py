@@ -235,7 +235,7 @@ class RobotMixin:
             # Execução de movimento em andamento → worker controla o braço real.
             if self._exec_movement_id is not None:
                 continue
-            # Jog manual: MovJ via _cb_arm_trajectory cuida do espelhamento;
+            # Jog manual: MovJ via _mirror_command cuida do espelhamento;
             # enquanto o MovJ viaja, o follow espelha o feedback real → sim.
             with self._lock:
                 phase = self._latest_phase
@@ -319,13 +319,11 @@ class RobotMixin:
         """Espelha o feedback do braço real → Gazebo durante um MovJ de jog."""
         now = time.monotonic()
         if now >= self._mirror_follow_until:
-            self._mirror_following = False
             self._follow_last_q = None
             self._follow_last_t = None
             return
         drv = self._real_driver
         if drv is None or not self._robot_connected:
-            self._mirror_following = False
             return
         try:
             q_urdf = drv.read_joints_urdf_latest()
@@ -339,7 +337,6 @@ class RobotMixin:
         # Guard: salto fisicamente impossível (>60° em um tick de 30 ms).
         if last is not None and np.max(np.abs(q_urdf - last)) > math.radians(60):
             return
-        self._mirror_following = True
         moved_now = last is None or np.max(np.abs(q_urdf - last)) >= 1e-4
         if moved_now:
             self._follow_still_ticks = 0
@@ -352,7 +349,6 @@ class RobotMixin:
             # partida e encerrar aí congelaria o sim na pose antiga.
             if self._follow_moved and self._follow_still_ticks >= 15:
                 self._mirror_follow_until = 0.0
-                self._mirror_following = False
                 self._follow_last_q = None
                 self._follow_last_t = None
                 return
@@ -426,6 +422,21 @@ class RobotMixin:
         if self._robot_connected and self._real_driver is not None:
             self._disconnect_real_robot()
             return
+        if self._robot_reconnecting:
+            # O worker fecha o que estiver abrindo. Conectar junto com ele
+            # abria duas sessões, e uma ficava sem dono no controlador.
+            self._robot_reconnecting = False
+            self._robot_connect_btn.set_state(
+                '⚡', 'Connect', PRIMARY, 'white')
+            self._set_status('Automatic reconnection cancelled.', WARN)
+            return
+        with self._lock:
+            phase = self._latest_phase
+        if phase not in ('IDLE', 'DONE', 'ABORTED'):
+            self._set_status(
+                f'Palpation in progress (phase {phase}) — wait for it to '
+                'finish before connecting.', WARN)
+            return
         ip = (self._robot_ip_var.get() or '').strip()
         if not ip:
             self._set_status('Enter the CR10 controller IP.', DANGER)
@@ -452,28 +463,27 @@ class RobotMixin:
             drv.close()
         except Exception as exc:
             log.debug('[ROBOT] close() do driver parcial falhou: %s', exc)
-    def _payload_cfg(self) -> dict:
-        """Carga da ferramenta montada, no formato do CR10RealDriverConfig."""
-        return {
-            'payload_kg': getattr(self, '_param_payload_kg', 0.5),
-            'payload_cog_m': (
+    def _driver_cfg(self, ip: str) -> CR10RealDriverConfig:
+        """A mesma para o Connect e para a reconexão automática."""
+        # `t=` do ServoJ: o mesmo período do poll loop acima. Mandar
+        # pontos a cada 20 ms com t=30 ms (ou o contrário) faz o
+        # controlador interpolar sobre uma grade que não é a do produtor,
+        # e a onda sai com a amplitude cortada sem nada no log dizer.
+        return CR10RealDriverConfig(
+            ip=ip, servoj_period_s=getattr(self, '_servoj_period_s', 0.030),
+            feedback_port=getattr(self, '_feedback_port', 30004),
+            # Carga da ferramenta montada.
+            payload_kg=getattr(self, '_param_payload_kg', 0.5),
+            payload_cog_m=(
                 0.0, 0.0,
-                getattr(self, '_param_payload_cog_z_mm', 50.0) * 1e-3),
-        }
+                getattr(self, '_param_payload_cog_z_mm', 50.0) * 1e-3))
 
     def _connect_robot_worker(self, ip: str) -> None:
         """Roda em thread daemon — conecta e habilita o CR10 sem bloquear a GUI."""
         log.info('[ROBOT] Iniciando conexão com CR10 em %s', ip)
         drv = None
         try:
-            # `t=` do ServoJ: o mesmo período do poll loop acima. Mandar
-            # pontos a cada 20 ms com t=30 ms (ou o contrário) faz o
-            # controlador interpolar sobre uma grade que não é a do produtor,
-            # e a onda sai com a amplitude cortada sem nada no log dizer.
-            cfg = CR10RealDriverConfig(
-                ip=ip, servoj_period_s=getattr(self, '_servoj_period_s', 0.030),
-                feedback_port=getattr(self, '_feedback_port', 30004),
-                **self._payload_cfg())
+            cfg = self._driver_cfg(ip)
             log.info('[ROBOT] Config: timeout=%.1fs, speed=%d%%, '
                      'payload=%.2fkg, collision=%d',
                      cfg.connect_timeout_s, cfg.speed_factor,
@@ -531,6 +541,11 @@ class RobotMixin:
                     ip, mode_raw, self._robot_mode)
         self._robot_connecting = False
         self._robot_reconnecting = False
+        if self._robot_mode == 'MIRROR':
+            # O que movia só o simulador passaria a mover o CR10 daqui a
+            # pouco, e os sliders ainda mostram o alvo do simulador.
+            self._silence_motion()
+            self._sliders_follow, self._arm_cmd_until = True, 0.0
         self._real_driver = drv
         self._robot_connected = True
         # Ponto ÚNICO em que um driver novo entra em serviço — e portanto o
@@ -650,16 +665,64 @@ class RobotMixin:
         self._robot_connecting = False
         self._robot_connect_btn.set_state('⚡', 'Connect', PRIMARY, 'white')
         self._set_status(f'Failed to connect CR10: {error}', DANGER)
+    # Para tudo
+    def _silence_motion(self) -> None:
+        """Cala tudo o que manda o braço ou a mão andar.
+
+        Vale para Stop, E-STOP, troca de modo, desconexão e queda: o que
+        ficasse ligado voltaria a mover o CR10 sozinho ao reconectar.
+        """
+        if self._imu_tracking:
+            self._imu_stop_tracking(None)
+        if self._manip_active:
+            self._manip_cancel_drag()
+        self._cam_arm = None
+        if self._cam_mirror_var is not None:
+            self._cam_mirror_var.set(False)
+        if self._eci_posn_after is not None:
+            self.root.after_cancel(self._eci_posn_after)
+            self._eci_posn_after = None
+        self._cancel_pending_start()
+        self._exec_stop.set()
+
+    def _freeze_run(self) -> bool:
+        """Sem o CR10 a palpação seguiria só no simulador, e ao reconectar o
+        ServoJ descarregaria de uma vez a distância entre os dois. FREEZE e
+        não STOP: o recuo à home também seria só do simulador."""
+        with self._lock:
+            if self._latest_phase in ('IDLE', 'DONE', 'ABORTED'):
+                return False
+        if self._robot_mode != 'MIRROR':
+            return False
+        self._freeze_pub.publish(Empty())
+        return True
+
+    def _stop_real_arm(self) -> str:
+        """Stop() no CR10. '' = confirmado, ou não há braço a parar."""
+        if self._robot_reconnecting:
+            return 'connection lost, nothing was sent'
+        if not self._robot_connected or self._real_driver is None:
+            return ''
+        try:
+            self._real_driver.stop_motion()
+        except (CR10RealDriverError, OSError) as exc:
+            self.get_logger().error(f'Stop do braço falhou: {exc}')
+            return str(exc)
+        return ''
+
+    def _stop_not_confirmed(self, erro: str) -> None:
+        self._set_status(
+            f'Stop NOT confirmed by the CR10 ({erro}). The arm may still be '
+            'moving: use the physical E-Stop.', DANGER)
+
     def _disconnect_real_robot(self) -> None:
-        # Mirror timer e bridge precisam parar ANTES de fechar os sockets —
+        # Quem manda pontos precisa parar ANTES de fechar os sockets —
         # senão as threads ainda tentam I/O em socket morto.
         self._stop_robot_heartbeat()
         self._robot_reconnecting = False
-        with self._mirror_timer_lock:
-            if self._mirror_timer is not None:
-                self._mirror_timer.cancel()
-                self._mirror_timer = None
-            self._mirror_last_target = None
+        self._silence_motion()
+        self._freeze_run()
+        self._mirror_last_target = None
         drv = self._real_driver
         if drv is None:
             self._robot_connected = False
@@ -799,6 +862,8 @@ class RobotMixin:
             return
         self._robot_reconnecting = True
         self._robot_connected = False
+        self._silence_motion()
+        congelou = self._freeze_run()
         # Drag não pode continuar ativo sem conexão — reset estado e botão.
         if self._drag_enabled:
             self._drag_enabled = False
@@ -810,8 +875,8 @@ class RobotMixin:
         self._robot_connect_btn.set_state(
             '…', 'Reconnecting…', WARN, 'white')
         self._set_status(
-            'CR10 connection lost — trying to reconnect automatically…',
-            WARN)
+            'CR10 connection lost — trying to reconnect automatically…'
+            + (' The run was frozen where it was.' if congelou else ''), WARN)
         drv = self._real_driver
         self._real_driver = None
         if drv is not None:
@@ -845,12 +910,8 @@ class RobotMixin:
                 f'[ROBOT] Reconexão tentativa {attempt} → {ip}')
             drv = None
             try:
-                cfg = CR10RealDriverConfig(
-                    ip=ip,
-                    servoj_period_s=getattr(
-                        self, '_servoj_period_s', 0.030),
-                    **self._payload_cfg())
-                drv = CR10RealDriver(ip=ip, dry_run=False, config=cfg)
+                drv = CR10RealDriver(ip=ip, dry_run=False,
+                                     config=self._driver_cfg(ip))
                 drv.connect()
                 # E-STOP travado: NÃO reabilitar. `enable()` faz PowerOn +
                 # EnableRobot e espera o modo 5 — isto é, a reconexão
@@ -873,6 +934,9 @@ class RobotMixin:
                     drv.enable()
                 time.sleep(1.5)
                 mode_raw = drv.robot_mode() or ''
+                if not self._robot_reconnecting:      # cancelada no botão
+                    self._close_driver_quietly(drv)
+                    return
                 self.root.after(
                     0, lambda d=drv, m=mode_raw: self._finish_robot_connect(
                         ip, d, m))
@@ -895,7 +959,7 @@ class RobotMixin:
             '⚡', 'Connect', PRIMARY, 'white'))
     def _set_robot_mode(self, selected: str) -> None:
         mode = (selected or '').strip().upper()
-        if mode not in ('SIM_ONLY', 'MIRROR'):
+        if mode not in ('SIM_ONLY', 'MIRROR') or mode == self._robot_mode:
             return
         if self._robot_connecting:
             # Conexão em andamento — recusa a troca para não corrermos
@@ -912,18 +976,24 @@ class RobotMixin:
                 f'Palpation in progress (phase {self._latest_phase}) — '
                 'wait for it to finish before switching modes.', WARN)
             return
+        # O que movia só o simulador passaria a mover o CR10, e vice-versa: o
+        # braço que os comandos movem só muda com tudo parado.
+        self._silence_motion()
+        erro = self._stop_real_arm() if self._robot_mode == 'MIRROR' else ''
         self._robot_mode = mode
         self._save_robot_config()
-        if mode == 'MIRROR':
+        self._mirror_last_target = None
+        self._arm_stopped()
+        q = self._arm_pose_deg()
+        if q is not None:
+            self._sliders_follow_arm(q)      # o próximo jog parte daqui
+        if erro:
+            self._stop_not_confirmed(erro)
+        elif mode == 'MIRROR':
             self._set_status(
                 'MIRROR mode — move the sliders to control the real arm.',
                 WARN if not self._robot_connected else OK)
         else:
-            with self._mirror_timer_lock:
-                if self._mirror_timer is not None:
-                    self._mirror_timer.cancel()
-                    self._mirror_timer = None
-                self._mirror_last_target = None
             self._set_status(
                 'SIM_ONLY mode — commands go to the simulation only.', OK)
     # E-STOP (combina parada do robô + abertura da mão)
@@ -959,19 +1029,9 @@ class RobotMixin:
         #    a superfície se a pose estiver comprometida). Sem isso o explorer
         #    continuaria publicando setpoints no JTC.
         self._freeze_pub.publish(Empty())
-        # E a palpação que ainda esperava o braço chegar à home não começa
-        # sozinha quando a chave for solta.
-        self._cancel_pending_start()
-        # Nem o movimento salvo em loop volta a andar.
-        self._exec_stop.set()
-        # A câmera larga o braço e a mão real: o quadro seguinte fecharia de
-        # novo os dedos que o passo 4 abre.
-        self._cam_arm = None
-        if self._cam_mirror_var is not None:
-            self._cam_mirror_var.set(False)
-        if self._eci_posn_after is not None:
-            self.root.after_cancel(self._eci_posn_after)
-            self._eci_posn_after = None
+        # E o que esta tela movia não volta a andar quando a chave for solta,
+        # nem fecha de novo os dedos que o passo 4 abre.
+        self._silence_motion()
 
         # 2. Congela o mirror poll loop (evita ServoJ após a parada).
         cur = self._latest_joint_rad

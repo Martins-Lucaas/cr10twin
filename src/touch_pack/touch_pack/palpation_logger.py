@@ -112,8 +112,9 @@ from .constants import (
     TOUCH_FRAME_TOPIC, TOUCH_EVENT_TOPIC,
     TOUCH_SENSOR_DEFAULT, touch_sensor_spec, TOUCH_EVENT_TYPES,
     PHASE_CODES, run_dir, run_id_from_msg, LEARNING_RUN_TOPIC,
+    RUN_WARNING_TOPIC,
     discard_run_files,
-    RUN_SAMPLES_CSV, RUN_MATRIX_CSV, RUN_PARAMS_JSON,
+    RUN_SAMPLES_CSV, RUN_MATRIX_CSV, RUN_PARAMS_JSON, RUN_START_GRACE_S,
     tool_tcp_mm,
 )
 
@@ -247,6 +248,13 @@ _QOS_SENSOR = QoSProfile(
     reliability=QoSReliabilityPolicy.BEST_EFFORT,
     durability=QoSDurabilityPolicy.VOLATILE,
     history=QoSHistoryPolicy.KEEP_LAST, depth=1)
+# Onde cada mensagem conta: a força (uma linha por amostra, a 1 kHz) e os
+# spikes (uma mensagem por spike, em rajadas). Com a fila de 1, uma pausa de
+# 50 ms deste nó perdia 50 amostras, e de cada rajada ficava um spike.
+_QOS_EVERY = QoSProfile(
+    reliability=QoSReliabilityPolicy.BEST_EFFORT,
+    durability=QoSDurabilityPolicy.VOLATILE,
+    history=QoSHistoryPolicy.KEEP_LAST, depth=1000)
 
 
 class PalpationLogger(Node):
@@ -273,6 +281,7 @@ class PalpationLogger(Node):
         self._run_path: str | None = None
         self._run_t0: float | None = None
         self._phase: str = 'IDLE'
+        self._run_active = False      # o run aberto já entrou em fase de ensaio
         self._cycle: int = 0
         self._last_sample_t: float = 0.0
         self._sample_count: int = 0
@@ -326,6 +335,11 @@ class PalpationLogger(Node):
         self._learning_runs: set[str] = set()
         self.create_subscription(
             String, LEARNING_RUN_TOPIC, self._cb_learning_run, _QOS_COMMAND)
+        self._warning_pub = self.create_publisher(
+            String, RUN_WARNING_TOPIC, 10)
+        self._last_seq: int | None = None    # do run aberto
+        self._lost = 0
+        self._report_thread: threading.Thread | None = None
         self.create_subscription(
             PalpationStatus, '/palpation/status', self._cb_status, 10)
         # Setpoint atualizado on-the-fly (modo MANUAL): atualiza a coluna
@@ -339,11 +353,11 @@ class PalpationLogger(Node):
         # force_sync; aqui usamos a versão que traz o carimbo junto.
         self.create_subscription(
             LoadCellSample, '/load_cell/sample_net', self._cb_lc_sample,
-            _QOS_SENSOR)
+            _QOS_EVERY)
         self.create_subscription(
             TouchFrame, TOUCH_FRAME_TOPIC, self._cb_touch_frame, _QOS_SENSOR)
         self.create_subscription(
-            String, TOUCH_EVENT_TOPIC, self._cb_event, _QOS_SENSOR)
+            String, TOUCH_EVENT_TOPIC, self._cb_event, _QOS_EVERY)
         self.create_subscription(
             JointState, '/joint_states', self._cb_joints, 50)
         # Uma mensagem por identação do MATRIX_MAP. Fila funda: perder um
@@ -413,12 +427,20 @@ class PalpationLogger(Node):
         grid_shape = str(getattr(msg, 'grid_shape', '') or '')
 
         with self._lock:
-            self._close_run_locked('superseded')
             # Mesma pasta que a GUI usa para os CSVs crus do run — é o que
             # faz samples.csv e sensors.csv caírem juntos. O run_id vem da
             # mensagem justamente para os dois não dependerem de chamar
             # strftime no mesmo segundo.
             ts = run_id_from_msg(msg)
+            # O start é retido no tópico: um logger reaberto recebe de novo o
+            # do último run, e abrir com 'w' apagava o que ele tinha gravado.
+            if os.path.exists(os.path.join(
+                    run_dir(mode, ts, base=OUTPUT_DIR, create=False,
+                            sensor=self._sensor_key), RUN_SAMPLES_CSV)):
+                self.get_logger().warn(
+                    f'Run {ts} já tem arquivo — start repetido ignorado.')
+                return
+            self._close_run_locked('superseded')
             if ts in self._learning_runs:
                 self.get_logger().info(
                     f'Run {ts} é de aprendizado da home — não gravado.')
@@ -455,7 +477,9 @@ class PalpationLogger(Node):
             self._run_t0 = time.time()
             self._last_sample_t = self._run_t0
             self._sample_count = 0
+            self._last_seq, self._lost = None, 0
             self._phase = 'IDLE'
+            self._run_active = False
             self._cycle = 0
             self._setpoint = setpoint
             self._mode = mode
@@ -511,7 +535,14 @@ class PalpationLogger(Node):
                 return
 
     def _cb_status(self, msg: PalpationStatus) -> None:
+        acabou = msg.phase in ('DONE', 'ABORTED', 'FROZEN')
         with self._lock:
+            if not acabou and msg.phase != 'IDLE':
+                self._run_active = True
+            elif self._csv_fh is not None and not self._run_active:
+                if time.time() - (self._run_t0 or 0.0) < RUN_START_GRACE_S:
+                    return      # ainda é o status do run anterior
+                acabou = True   # o explorer recusou o start
             self._phase = msg.phase
             self._cycle = int(msg.cycle)
             # Setpoint INSTANTÂNEO do experimento. É esta a fonte autoritativa
@@ -542,8 +573,7 @@ class PalpationLogger(Node):
                     ]
                 else:
                     self._wp_cols = ['', '', '', grid_shape]
-            if msg.phase in ('DONE', 'ABORTED', 'FROZEN') \
-                    and self._csv_fh is not None:
+            if acabou and self._csv_fh is not None:
                 self._close_run_locked(msg.phase)
 
     def _cb_matrix_point(self, msg: MatrixPoint) -> None:
@@ -559,9 +589,11 @@ class PalpationLogger(Node):
                       float(msg.origin_z_m))
             tcp = (float(msg.tcp_x_m), float(msg.tcp_y_m), float(msg.tcp_z_m))
             # Medido relativo à origem — é a coordenada REAL do toque no
-            # sistema do plano, contra a qual plan_* é o pedido.
-            rel_x_mm = (tcp[0] - origin[0]) * 1e3
-            rel_y_mm = (tcp[1] - origin[1]) * 1e3
+            # sistema do plano, contra a qual plan_* é o pedido. Sem os campos
+            # (touch_pack_msgs não recompilado) valem os eixos do mundo, que
+            # só são os do plano numa grade horizontal.
+            rel_x_mm = getattr(msg, 'rel_x_mm', (tcp[0] - origin[0]) * 1e3)
+            rel_y_mm = getattr(msg, 'rel_y_mm', (tcp[1] - origin[1]) * 1e3)
             setpoint = float(msg.setpoint_n)
             force = float(msg.force_n)
             try:
@@ -743,6 +775,11 @@ class PalpationLogger(Node):
             phase_code = PHASE_CODES.get(self._phase, -1)
             setpoint = ('' if self._setpoint is None
                         else f'{self._setpoint:.4f}')
+            if self._last_seq is not None:
+                salto = (int(msg.seq) - self._last_seq) & 0xFFFFFFFF
+                if salto < 100_000:      # mais que isto, o receiver reiniciou
+                    self._lost += max(0, salto - 1)
+            self._last_seq = int(msg.seq)
             try:
                 self._csv_writer.writerow([
                     f'{now - self._run_t0:.4f}',
@@ -837,6 +874,18 @@ class PalpationLogger(Node):
                 f'descartados neste run — a serial do STM32 perdeu bytes. As '
                 f'linhas afetadas carregam o último frame BOM (veja '
                 f'taxel_age_ms).')
+        # Um buraco no samples.csv só aparecia na análise, dias depois.
+        aviso = ''
+        if n_samples == 0:
+            aviso = f'Run {self._run_stamp} recorded NO force sample.'
+        elif self._lost:
+            total = n_samples + self._lost
+            aviso = (f'Run {self._run_stamp}: {self._lost} of {total} force '
+                     f'samples lost ({100.0 * self._lost / total:.2f} %).')
+        if aviso and reason != 'superseded':
+            self.get_logger().warn(aviso)
+            if reason == 'DONE':         # nos outros fins a tela já diz algo
+                self._warning_pub.publish(String(data=aviso))
         self._csv_fh = None
         self._csv_writer = None
         self._run_path = None
@@ -850,9 +899,10 @@ class PalpationLogger(Node):
         # Relatório pós-run (summary JSON + gráfico) em background — só
         # para runs concluídos com dados; 'superseded' é um run substituído.
         if run_path and n_samples > 0 and reason != 'superseded':
-            threading.Thread(
+            self._report_thread = threading.Thread(
                 target=self._generate_report, args=(run_path,),
-                daemon=True, name='palpation-report').start()
+                daemon=True, name='palpation-report')
+            self._report_thread.start()
 
     def _generate_report(self, csv_path: str) -> None:
         try:
@@ -867,6 +917,10 @@ class PalpationLogger(Node):
     def close(self) -> None:
         with self._lock:
             self._close_run_locked('shutdown')
+        # Fechar o programa logo após o DONE perdia o plot.png. O launch mata
+        # quem não sai em 10 s.
+        if self._report_thread is not None:
+            self._report_thread.join(timeout=8.0)
 
 
 def main(args=None):

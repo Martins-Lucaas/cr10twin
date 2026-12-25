@@ -798,6 +798,10 @@ _FORCE_STALE_S = 0.5
 # sessão anterior. Entrega real leva milissegundos; 10 s é folgado para
 # qualquer atraso legítimo e curto para qualquer reinício.
 _START_MAX_AGE_S = 10.0
+# Start "do futuro": o relógio deste nó ainda vale 0 (o /clock não chegou), ou
+# o Gazebo recomeçou do zero. Mais que o atraso entre dois nós do mesmo
+# /clock, e o comando é de antes de este nó existir.
+_START_FUTURE_TOL_S = 2.0
 
 
 _CTRL_DT    = 0.030   # período de cada passo (33 Hz)

@@ -239,8 +239,7 @@ def test_reconexao_da_gui_nao_limpa_alarme(cr10, monkeypatch, alarme,
     cr10.alarma(*alarme)
     habilitou, entregue = [], []
     cr10.enable = lambda: habilitou.append(1)
-    g = _gui(None, _robot_reconnecting=True, _stop_event=threading.Event(),
-             _payload_cfg=dict)
+    g = _gui(None, _robot_reconnecting=True, _stop_event=threading.Event())
     g._finish_robot_connect = lambda _ip, drv, _modo: entregue.append(drv)
     g._robot_reconnect_worker('127.0.0.1')
     assert entregue == [cr10], 'sem o driver o heartbeat não vê o alarme'
@@ -259,6 +258,7 @@ def test_no_sem_gui_limpa_ao_subir_mas_nao_ao_reconectar(cr10, monkeypatch):
     n._lock, n._driver, n._connected = threading.Lock(), None, False
     n._ja_conectou = False
     n._servoj_period_s, n._feedback_port = 0.03, 30004
+    n._payload_kg, n._payload_cog_z_mm = 0.5, 50.0
     n._robot_ip = lambda: '127.0.0.1'
     n._stop_pub = _Pub()
 

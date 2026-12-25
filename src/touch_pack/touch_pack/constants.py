@@ -455,6 +455,15 @@ RUN_PARAMS_JSON  = 'params.json'
 RUN_SUMMARY_JSON = 'summary.json'
 RUN_PLOT_PNG     = 'plot.png'
 
+# Do /palpation/start até o explorer mudar de fase, o status ainda é o do run
+# ANTERIOR (o MATRIX_MAP leva ~0,5 s), e um DONE ou ABORTED dele fechava o
+# arquivo recém-aberto. Passado este prazo sem nenhuma fase de ensaio, o
+# explorer recusou o run e o status vale.
+RUN_START_GRACE_S = 10.0
+
+# Aviso do logger para a tela: o run terminou e faltam amostras de força.
+RUN_WARNING_TOPIC = '/palpation/run_warning'
+
 
 def new_run_id() -> str:
     """Identidade de um run: <AAAAMMDD_HHMMSS> do relógio de PAREDE.

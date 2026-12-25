@@ -62,7 +62,11 @@ def test_aviso_de_outro_run_nao_toca_no_run_aberto(logger, tmp_path):
     assert _arquivos(tmp_path) == antes
 
 
-def test_explorer_avisa_so_quando_a_home_nao_e_aprendida():
+@pytest.mark.parametrize('modo,avisos', [('SLIDE', [RID]),
+                                         ('MATRIX_MAP', [])])
+def test_explorer_avisa_so_quando_a_home_nao_e_aprendida(modo, avisos):
+    """O MATRIX_MAP parte da pose de jog e nunca aprende a home: avisar
+    descartava todo mapa."""
     from touch_pack.tactile_explorer import TactileExplorer
     rclpy.init()
     try:
@@ -73,6 +77,7 @@ def test_explorer_avisa_so_quando_a_home_nao_e_aprendida():
 
         def start(learned):
             def fake(msg):
+                n._mode = modo
                 n._learned_contact_m = learned
                 return True
             n._start_from_msg = fake
@@ -80,7 +85,7 @@ def test_explorer_avisa_so_quando_a_home_nao_e_aprendida():
             n._cb_start(_start())
         start(None)
         start(0.0248)
-        assert [m.data for m in pub] == [RID]
+        assert [m.data for m in pub] == avisos
         n.destroy_node()
     finally:
         rclpy.shutdown()

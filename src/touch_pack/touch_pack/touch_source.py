@@ -152,7 +152,8 @@ class TouchSensorSource:
     leitura honesta."""
 
     def __init__(self, port: Optional[str] = None,
-                 on_sample: Optional[Callable[[float], None]] = None,
+                 on_sample: Optional[
+                     Callable[[float, np.ndarray, float], None]] = None,
                  udp_broadcast: bool = True,
                  udp_ip: str = TOUCH_UDP_BROADCAST_IP,
                  udp_port: int = TOUCH_SENSOR_UDP_PORT,
@@ -287,7 +288,9 @@ class TouchSensorSource:
     def _ingest(self, text: str) -> tuple[list, list]:
         """Acumula ``text`` no buffer, fatia em linhas e parseia as COMPLETAS
         sob um único lock (batelado). Retorna (linhas_completas, pending), onde
-        pending são os I_final a reenviar/entregar FORA do lock."""
+        pending são os (I_final, tensões do frame, t do STM32) a
+        reenviar/entregar FORA do lock. O frame vai junto porque a serial chega
+        em bloco: lido depois, seria o último do bloco em todas as linhas."""
         self._buffer += text
         lines = self._buffer.split("\n")
         self._buffer = lines[-1]
@@ -330,11 +333,11 @@ class TouchSensorSource:
                     pass
             # Reenvio UDP escalar (:8081) e callback ROS FORA do lock — rede/ROS
             # não podem segurar o lock de dados nem bloquear a leitura da serial.
-            for i_final in pending:
+            for i_final, volt, t_stm in pending:
                 self._broadcast(i_final)
                 if self._on_sample is not None:
                     try:
-                        self._on_sample(i_final)
+                        self._on_sample(i_final, volt, t_stm)
                     except Exception:
                         pass
 
@@ -372,7 +375,7 @@ class TouchSensorSource:
     def _parse_line(self, line: str, pending: list) -> None:
         """Parseia UMA linha e aplica ao estado. O CALLER já segura self._lock
         (lock batelado por chunk — ver _worker). I_final que chegar via TOTAL é
-        empilhado em ``pending`` para broadcast/ROS fora do lock."""
+        empilhado em ``pending`` para broadcast/ROS fora do lock (_ingest)."""
         # ── ADC (protocolo do 5x5_base: frame inteiro numa linha) ────────
         # "ADC,v0,v1,...,vN-1,t=micros". Alimenta o heatmap e, no sensor sem
         # TOTAL (5×5), sintetiza o escalar por frame (média das tensões).
@@ -402,7 +405,7 @@ class TouchSensorSource:
             if not self.has_total:
                 agg = self._frame_aggregate()
                 self.I_final_data.append((time.monotonic(), agg))
-                pending.append(agg)
+                pending.append((agg, self.voltage_frame, self.current_time))
             return
 
         if line.startswith("DATA"):
@@ -431,7 +434,8 @@ class TouchSensorSource:
                     if not self.has_total:
                         agg = self._frame_aggregate()
                         self.I_final_data.append((time.monotonic(), agg))
-                        pending.append(agg)
+                        pending.append(
+                            (agg, self.voltage_frame, self.current_time))
 
         # CN_* ANTES de RA/SA: "CN_RA"/"CN_SA" também começam com "CN", mas
         # o teste startswith("RA"/"SA") não os pega.
@@ -492,7 +496,8 @@ class TouchSensorSource:
                 if not np.isfinite(i_final):
                     return
                 self.I_final_data.append((time.monotonic(), i_final))
-                pending.append(i_final)
+                pending.append(
+                    (i_final, self.voltage_frame, self.current_time))
 
     def _frame_aggregate(self) -> float:
         """Sinal escalar de 1 kHz para o sensor SEM linha TOTAL (5×5)."""
@@ -519,15 +524,6 @@ class TouchSensorSource:
         with self._lock:
             return self.voltage_frame.copy()
 
-    def latest_voltages_and_time(self) -> tuple[np.ndarray, float]:
-        """Tensões (rows×cols) + o timestamp do STM32 (current_time, s) da
-        última amostra, ambos sob o MESMO lock. O gravador usa o relógio do
-        firmware (micros() a 1 kHz) na planilha, em vez do relógio do PC, para
-        que cada linha do CSV carregue o instante REAL da amostra de 1 ms.
-        Usa voltage_frame (último frame completo) — sem tearing no CSV."""
-        with self._lock:
-            return self.voltage_frame.copy(), float(self.current_time)
-
     def view_voltages(self) -> np.ndarray:
         """Tensões (rows×cols) na orientação EXATA do heatmap da aba Sensores
         (o `_VIEW_ROT180` do snapshot() + o rot90×2 do TouchFigure.update),
@@ -553,8 +549,8 @@ class TouchSensorSource:
 
         Isto é intencional, NÃO é o bug de orientação que foi corrigido em
         18/08 (ver taxel_frame_to_physical em constants.py). Esta função é a
-        ÚNICA porta de dados do TouchFigure — `latest_voltages_and_time()`,
-        que alimenta o sensors.csv, NÃO passa por aqui e segue físico.
+        ÚNICA porta de dados do TouchFigure — o frame entregue com cada
+        amostra, que alimenta o sensors.csv, NÃO passa por aqui e segue físico.
 
         Se um dia a tela voltar a ter de casar com a planilha, apague o bloco
         `_VIEW_ROT180` abaixo e nada mais."""

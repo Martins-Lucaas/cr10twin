@@ -167,8 +167,8 @@ def test_nunca_sai_da_caixa_nem_passa_da_velocidade(faixa):
     assert np.linalg.norm(d[:, :2], axis=1).max() < faixa / 100 + MAX_ERR_M
     assert abs(d[:, 2]).max() < faixa / 100 + MAX_ERR_M
     v = np.linalg.norm(np.diff(d, axis=0), axis=1) / DT
-    # Os dois eixos juntos, mais o que o IK erra de um passo para o outro.
-    assert v.max() < SPEED_M_S * math.sqrt(2) + MAX_ERR_M / DT
+    # Também na diagonal; a sobra é o que o IK erra de um passo para o outro.
+    assert v.max() < SPEED_M_S + 0.1 * MAX_ERR_M / DT
     dq = np.degrees(np.diff(b.qs, axis=0)) / DT
     assert abs(dq).max() <= JOINT_DEG_S + 1e-6
     # Sem tranco: as juntas mudam de velocidade aos poucos. Parada seca, só no

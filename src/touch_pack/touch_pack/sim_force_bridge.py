@@ -11,6 +11,8 @@ que o receiver real publica:
 
     /sim/load_cell/wrench  (geometry_msgs/WrenchStamped)
         └─ force.z  →  sign · force.z − offset  →  /load_cell/force_net (Float32)
+                                                →  /load_cell/sample_net
+                                                   (é o que o logger grava)
 
 Parâmetros (todos com default sensato):
     sign        -1.0   converte o eixo do plugin p/ "compressão positiva".
@@ -32,6 +34,7 @@ import rclpy
 from rclpy.node import Node
 from std_msgs.msg import Empty, Float32, String
 from geometry_msgs.msg import WrenchStamped
+from touch_pack_msgs.msg import LoadCellSample
 
 from .lc_filter import QOS_SENSOR   # BEST_EFFORT/KEEP_LAST(1), mesmo do receiver real
 
@@ -56,6 +59,9 @@ class SimForceBridge(Node):
 
         self._pub = self.create_publisher(
             Float32, '/load_cell/force_net', QOS_SENSOR)
+        self._seq = 0
+        self._sample_pub = self.create_publisher(
+            LoadCellSample, '/load_cell/sample_net', QOS_SENSOR)
         self.create_subscription(
             WrenchStamped, '/sim/load_cell/wrench', self._on_wrench, QOS_SENSOR)
         # Mesmo contrato do ft_receiver: o explorer para o run sem resposta.
@@ -106,6 +112,13 @@ class SimForceBridge(Node):
             out = self._raw
         self._t_prev = now
         self._pub.publish(Float32(data=float(out)))
+        self._seq += 1
+        self._sample_pub.publish(LoadCellSample(
+            seq=self._seq & 0xFFFFFFFF,
+            t_us=(now.nanoseconds // 1000) & 0xFFFFFFFF,
+            voltage_raw=self._raw + self._offset,       # antes do filtro
+            voltage=out + self._offset,
+            force_net_n=float(out), calibrated=True))
 
 
 def main(args=None) -> None:

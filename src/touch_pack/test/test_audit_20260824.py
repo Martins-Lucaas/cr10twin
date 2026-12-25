@@ -477,6 +477,7 @@ def _msg(**campos):
     msg.slide_dist_mm = 10.0
     msg.speed_mms = 10.0
     msg.mode = 'TOUCH'
+    msg.home_deg = [0.0, 0.0, -90.0, 0.0, 90.0, 0.0]
     for k, v in campos.items():
         setattr(msg, k, v)
     return msg
@@ -484,15 +485,7 @@ def _msg(**campos):
 
 def _start(node, **campos):
     """Aplica uma PalpationStart mínima e devolve o resultado do parsing."""
-    from touch_pack_msgs.msg import PalpationStart
-    msg = PalpationStart()
-    msg.depth_mm = 10.0
-    msg.force_n = 2.0
-    msg.slide_dist_mm = 10.0
-    msg.speed_mms = 10.0
-    msg.mode = 'TOUCH'
-    for k, v in campos.items():
-        setattr(msg, k, v)
+    msg = _msg(**campos)
     node._busy.clear()
     ok = node._start_from_msg(msg)
     if node._protocol_thread is not None:

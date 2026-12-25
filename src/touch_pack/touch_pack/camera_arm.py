@@ -243,11 +243,13 @@ class CameraArm:
         else:
             self._v = np.zeros(5)            # nem freando cabe: para já
             return
-        # Nenhuma junta passa do teto: o passo inteiro encolhe até caber.
-        dq = r.q - self.q
+        # Nem a palma (na diagonal, os dois eixos somam) nem uma junta passa do
+        # teto: o passo inteiro encolhe até caber.
+        dq, dx = r.q - self.q, x - self.x
         k = min(1.0, JOINT_DEG_S * dt
-                / max(1e-9, math.degrees(np.abs(dq).max())))
-        self.x, self.q = self.x + k * (x - self.x), self.q + k * dq
+                / max(1e-9, math.degrees(np.abs(dq).max())),
+                self._vmax[0] * dt / max(1e-9, math.hypot(*dx[:2])))
+        self.x, self.q = self.x + k * dx, self.q + k * dq
 
     def _cabe(self, r) -> bool:
         if not (r.pos_err_m < MAX_ERR_M and (r.q >= self._q_lim[0]).all()

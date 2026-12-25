@@ -1,4 +1,5 @@
-"""Ângulo de ataque manual e tare automático do `tactile_explorer`.
+"""Ângulo de ataque (configuração, padrão de toques e modo manual) e tare
+automático do `tactile_explorer`.
 
 Mixin: os métodos usam o estado e as primitivas de movimento do nó. Mora fora
 do host pelo limite de tamanho travado em test_explorer_split.py.
@@ -13,6 +14,19 @@ import numpy as np
 from std_msgs.msg import Empty, String
 
 from .constants import (
+    CONTACT_ON_N as _CONTACT_ON_N,
+    FORCE_SETPOINT_MAX_N as _FORCE_SETPOINT_MAX_N,
+    PROBE_ALIGN_POINTS_DEFAULT as _ALIGN_POINTS_DEFAULT,
+    PROBE_ALIGN_POINTS_MIN as _ALIGN_MIN_POINTS,
+    PROBE_ALIGN_POINTS_MAX as _ALIGN_MAX_POINTS,
+    PROBE_ALIGN_RADIUS_MM_DEFAULT as _ALIGN_RADIUS_MM,
+    PROBE_ALIGN_RADIUS_MM_MIN as _ALIGN_RADIUS_MM_MIN,
+    PROBE_ALIGN_RADIUS_MM_MAX as _ALIGN_RADIUS_MM_MAX,
+    PROBE_ALIGN_FORCE_N_DEFAULT as _ALIGN_PROBE_FORCE_N,
+    PROBE_ALIGN_RETRACT_MM_DEFAULT as _ALIGN_RETRACT_MM,
+    PROBE_ALIGN_RETRACT_MM_MIN as _ALIGN_RETRACT_MM_MIN,
+    PROBE_ALIGN_RETRACT_MM_MAX as _ALIGN_RETRACT_MM_MAX,
+    PROBE_ALIGN_TILT_MAX_DEG_DEFAULT as _ALIGN_TILT_MAX_DEG,
     PROBE_ALIGN_TILT_HARD_MAX_DEG as _ALIGN_TILT_HARD_MAX_DEG,
     SURFACE_PLANE_FILE as _SURFACE_PLANE_FILE,
     selected_tool as _selected_tool,
@@ -30,6 +44,8 @@ from .plane_probe import (
     attack_dir_from_normal as _attack_dir_from_normal,
     attack_dir_from_tilt_azimuth as _attack_dir_from_tilt_azimuth,
     load_plane as _load_plane,
+    probe_pattern as _probe_pattern,
+    probe_ring_from_grid as _probe_ring_from_grid,
     save_plane as _save_plane,
     slope_along_deg as _slope_along_deg,
 )
@@ -294,3 +310,130 @@ class AttackMixin:
             self._learned_contact_m = None
             self._contact_depths.clear()
         return 'ok' if self._tare_tilted_pose('PLANE-SAVED') else 'error'
+
+    def _align_params(self) -> dict | None:
+        """Configuração saturada da calibração, ou None se desligada.
+
+        Fonte: os campos probe_align_* da PalpationStart quando a mensagem os
+        trouxe (self._align_from_msg, gravado por _cb_start); senão os
+        parâmetros ROS probe_align_*, que é o caminho de quem roda sem GUI.
+        Mesma precedência de _force_profile.
+
+        Os tetos aqui não são estética de validação: `points` abaixo de 3 não
+        define plano, e `tilt_max_deg` acima de _ALIGN_TILT_HARD_MAX_DEG
+        autorizaria uma rotação de punho que a ponteira não sobrevive. Um
+        valor fora da faixa é SATURADO, não recusado — a calibração é
+        opcional e não deve derrubar o experimento por um typo.
+        """
+        with self._params_lock:
+            from_msg = self._align_from_msg
+            on = self._align_on
+            raw = dict(self._align_msg)
+        try:
+            if from_msg:
+                if not on:
+                    return None
+                src = 'GUI'
+            else:
+                if not bool(self.get_parameter('probe_align_enable').value):
+                    return None
+                src = 'param'
+                raw = {
+                    'points': int(
+                        self.get_parameter('probe_align_points').value),
+                    'radius_mm': float(
+                        self.get_parameter('probe_align_radius_mm').value),
+                    'force_n': float(
+                        self.get_parameter('probe_align_force_n').value),
+                    'retract_mm': float(
+                        self.get_parameter('probe_align_retract_mm').value),
+                    'tilt_max_deg': float(
+                        self.get_parameter('probe_align_tilt_max_deg').value),
+                }
+        except Exception as exc:
+            self.get_logger().warn(
+                f'[ALIGN] configuração ilegível ({exc}) — calibração '
+                'desligada; a descida segue na vertical.')
+            return None
+
+        def _or_default(key: str, default: float) -> float:
+            """0/ausente = usar o default, como nos demais campos numéricos
+            da PalpationStart."""
+            try:
+                v = float(raw.get(key) or 0.0)
+            except (TypeError, ValueError):
+                v = 0.0
+            return v if v > 0.0 else float(default)
+
+        return {
+            'src': src,
+            'n': int(np.clip(int(_or_default('points', _ALIGN_POINTS_DEFAULT)),
+                             _ALIGN_MIN_POINTS, _ALIGN_MAX_POINTS)),
+            'radius_m': float(np.clip(
+                _or_default('radius_mm', _ALIGN_RADIUS_MM),
+                _ALIGN_RADIUS_MM_MIN, _ALIGN_RADIUS_MM_MAX)) * 1e-3,
+            'force_n': float(np.clip(
+                _or_default('force_n', _ALIGN_PROBE_FORCE_N),
+                3.0 * _CONTACT_ON_N, _FORCE_SETPOINT_MAX_N)),
+            'retract_m': float(np.clip(
+                _or_default('retract_mm', _ALIGN_RETRACT_MM),
+                _ALIGN_RETRACT_MM_MIN, _ALIGN_RETRACT_MM_MAX)) * 1e-3,
+            'tilt_max_deg': float(np.clip(
+                _or_default('tilt_max_deg', _ALIGN_TILT_MAX_DEG),
+                1.0, _ALIGN_TILT_HARD_MAX_DEG)),
+            # Sem saturação: o ângulo É a variável do ensaio, e trocá-lo em
+            # silêncio geraria dados de outro experimento. Ver
+            # _manual_attack_refusal.
+            'manual': bool(raw.get('manual', False)),
+            'manual_tilt_deg': float(raw.get('manual_tilt_deg', 0.0)),
+            'manual_azimuth_deg': float(raw.get('manual_azimuth_deg', 0.0)),
+        }
+
+    def _align_offsets(self, cfg: dict) -> tuple[np.ndarray, str, bool]:
+        """Onde a sonda vai encostar (offsets XY relativos à referência) e a
+        frase que descreve isso no log.
+
+        No MATRIX_MAP a geometria já foi desenhada pelo usuário: o anel meio
+        passo FORA dos cantos da grade mede o plano da região que o ensaio
+        realmente percorre, sem tocar nenhum ponto que será identado depois.
+        O raio da GUI é um número solto ao lado da grade — capaz de mandar
+        os toques para fora da amostra numa grade pequena, e de medir menos
+        inclinação do que existe numa grande.
+
+        Fora do MATRIX_MAP não há grade, e o polígono do raio é a única
+        geometria possível. Grade curta demais também cai nele: um braço de
+        alavanca menor que o piso do próprio raio deixaria a inclinação
+        enterrada no ruído dos toques.
+
+        O terceiro elemento diz se o PRIMEIRO offset é o centro (0, 0). Ele
+        vem no polígono e não no anel da grade: no polígono o centro é o
+        próprio alvo do ensaio — que a descida de trabalho vai identar logo
+        depois de qualquer jeito — enquanto no MATRIX o centro do anel cai
+        no meio da grade, possivelmente sobre um ponto que ainda será medido,
+        e pré-condicioná-lo tiraria esse ponto da comparação. A curvatura no
+        MATRIX aparece sozinha: a penetração de CADA waypoint contra o plano
+        da origem já vai para o matrix.csv.
+        """
+        with self._params_lock:
+            wps = self._matrix_wps.copy()
+        if self._mode == 'MATRIX_MAP' and len(wps):
+            # A origem (0, 0) não vai na lista de waypoints, mas é um nó da
+            # grade e entra no retângulo que o anel envolve.
+            nodes = np.vstack([np.zeros((1, 2)), wps])
+            try:
+                ring = _probe_ring_from_grid(
+                    nodes, min_half_extent_m=_ALIGN_RADIUS_MM_MIN * 1e-3)
+            except ValueError as exc:
+                self.get_logger().warn(
+                    f'[ALIGN] a grade não serve de padrão de sondagem '
+                    f'({exc}) — sondando o polígono da GUI.')
+            else:
+                lo, hi = ring.min(axis=0), ring.max(axis=0)
+                return ring, (
+                    f'{len(ring)} toques nos cantos da grade, meio passo '
+                    f'para fora ({(hi[0]-lo[0])*1e3:.1f} × '
+                    f'{(hi[1]-lo[1])*1e3:.1f} mm)'), False
+        return (_probe_pattern(cfg['n'], cfg['radius_m'], with_center=True),
+                f'1 toque no CENTRO (o alvo) + {cfg["n"]} num círculo de '
+                f'{cfg["radius_m"]*1e3:.1f} mm de raio em torno dele',
+                True)

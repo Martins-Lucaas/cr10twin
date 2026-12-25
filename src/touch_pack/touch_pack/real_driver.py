@@ -462,24 +462,26 @@ class CR10RealDriver:
         habilitou. Por isso, quando houve ServoJ desde a última drenagem, a
         varredura espera `_DRAIN_SETTLE_S` pelo que está a caminho.
         """
-        if self._dash is None:
+        dash = self._dash
+        if dash is None:
             return
         settle_s = self._DRAIN_SETTLE_S if self._servoj_streamed else 0.0
-        self._dash.settimeout(settle_s)
         drained = 0
         try:
+            dash.settimeout(settle_s)
             while True:
-                chunk = self._dash.recv(4096)
+                chunk = dash.recv(4096)
                 if not chunk:
                     break
                 drained += len(chunk)
                 # Já esvaziou o que estava em voo: o resto é não-bloqueante.
-                self._dash.settimeout(0.0)
+                dash.settimeout(0.0)
         except (socket.timeout, BlockingIOError, OSError):
             pass
-        finally:
-            if self._dash is not None:
-                self._dash.settimeout(self.cfg.recv_timeout_s)
+        try:
+            dash.settimeout(self.cfg.recv_timeout_s)
+        except OSError:
+            pass      # fechado por outra thread: quem envia acusa a perda
         self._servoj_streamed = False
         if drained:
             log.debug('[DRAIN] %d bytes de ACKs ServoJ descartados', drained)
@@ -489,16 +491,18 @@ class CR10RealDriver:
         if self.dry_run:
             log.info('[DRY-RUN dash] %s', cmd)
             return ''
-        if self._dash is None:
-            raise CR10RealDriverError('Dashboard não conectado')
         with self._dash_lock:
+            # close() roda noutra thread e zera o atributo no meio do caminho.
+            dash = self._dash
+            if dash is None:
+                raise CR10RealDriverError('Dashboard não conectado')
             # Drena ACKs de ServoJ acumulados antes de enviar um comando que
             # espera sua própria resposta — evita cmd→resposta mismatch.
             if expect_reply:
                 self._drain_stale_responses()
             log.debug('[DASH→] %s', cmd)
             try:
-                self._dash.sendall((cmd + '\n').encode('ascii'))
+                dash.sendall((cmd + '\n').encode('ascii'))
             except OSError as exc:
                 # BrokenPipeError, ConnectionResetError, etc. — socket
                 # perdido.
@@ -508,7 +512,7 @@ class CR10RealDriver:
             if not expect_reply:
                 return ''
             try:
-                resp, complete = self._recv_line(self._dash)
+                resp, complete = self._recv_line(dash)
             except OSError as exc:
                 self._drop_dash()
                 raise CR10RealDriverError(
@@ -1006,14 +1010,18 @@ class CR10RealDriver:
 
         É o Stop da tela. Não existe `Halt()` no V4.5.1: o controlador
         responde -10000 e o braço segue até o fim do movimento.
+
+        Levanta CR10RealDriverError se o controlador não confirmou: quem
+        chama não pode dizer que o braço parou.
         """
-        try:
-            resp = self._send_dash('Stop()')
-            log.info('[DASH] Stop → %s', resp)
-        except CR10RealDriverError as exc:
-            log.warning('[DASH] Stop falhou: %s', exc)
+        resp = self._send_dash('Stop()')
+        log.info('[DASH] Stop → %s', resp)
         if self._estop_engaged:
             return      # travado depois de uma colisão: ver resume()
+        if not self.dry_run and not resp.startswith('0'):
+            raise CR10RealDriverError(
+                f'Stop() → {dash_error_text(resp)}' if resp
+                else 'no answer to Stop()')
         try:
             resp = self._send_dash('Continue()')
             log.info('[DASH] Continue → %s', resp)

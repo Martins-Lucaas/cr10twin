@@ -56,7 +56,6 @@ class _Run(_LacoGUI):
             arm_sliders={j: _Var(math.degrees(q))
                          for j, q in zip(ARM_JOINTS, HOME)},
             _arm_pub=SimpleNamespace(publish=self._trajetoria),
-            _mirror_following=False,
             _manip_active=False, _imu_tracking=False,
             _rec_fh=None, _home_known_reported=False)
         self.simulador = []
@@ -74,7 +73,6 @@ class _Run(_LacoGUI):
     def _trajetoria(self, msg):
         self.simulador.append(np.array(msg.points[-1].positions))
         self.g._latest_joint_rad = list(self.simulador[-1])
-        self.g._cb_arm_trajectory(msg)
 
     def status(self, fase='FROZEN'):
         """O explorer publica a fase a 10 Hz, também depois do fim do run."""

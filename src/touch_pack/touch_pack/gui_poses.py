@@ -590,20 +590,12 @@ class PosesMixin:
     def _stop_execution(self) -> None:
         self._exec_stop.set()
         # Não limpa _exec_movement_id aqui — o finally do worker faz isso.
-        if (self._robot_mode == 'MIRROR' and self._robot_connected
-                and self._real_driver is not None):
-            try:
-                self._real_driver.stop_motion()
-            except Exception as exc:
-                # Engolir aqui dizia "Execution stopped." com o braço real
-                # possivelmente ainda em movimento. Mesmo tratamento de
-                # _on_stop_palpation: o operador precisa saber.
-                self.get_logger().warning(f'Stop do braço falhou: {exc}')
-                self._set_status(
-                    f'Execution stopped, but Stop() failed: {exc}', DANGER)
-                return
+        erro = self._stop_real_arm() if self._robot_mode == 'MIRROR' else ''
         self._arm_stopped()
-        self._set_status('Execution stopped.', WARN)
+        if erro:
+            self._stop_not_confirmed(erro)
+        else:
+            self._set_status('Execution stopped.', WARN)
     def _execute_movement_worker(self, mov: dict, loop: bool) -> None:
         try:
             self._run_movement_once(mov)
@@ -614,9 +606,10 @@ class PosesMixin:
             # `exc` é APAGADO ao sair do handler (PEP 3110), e este callback
             # roda depois — capturar por default do lambda é o que salva a
             # mensagem.
-            self.root.after(
-                0, lambda e=str(exc): self._set_status(
-                    f'Execution failed: {e}', DANGER))
+            if not self._exec_stop.is_set():   # senão cobria a de quem parou
+                self.root.after(
+                    0, lambda e=str(exc): self._set_status(
+                        f'Saved motion stopped: {e}', DANGER))
         finally:
             self._exec_movement_id = None
         # Enviado o último MovJ, o CR10 ainda cumpre a fila (RobotMode 7), e
@@ -636,67 +629,62 @@ class PosesMixin:
         if not poses:
             return
 
-        mode = self._robot_mode
+        # Publica trajetória completa no Gazebo de uma vez.
+        msg = JointTrajectory()
+        msg.joint_names = ARM_JOINTS
+        pontos = []
+        for i, pose in enumerate(poses):
+            pt = JointTrajectoryPoint()
+            pt.positions = [math.radians(float(v)) for v in pose['q_deg']]
+            pt.velocities = [0.0] * 6
+            total_s = (i + 1) * dur_s
+            pt.time_from_start = Duration(
+                sec=int(total_s),
+                nanosec=int((total_s % 1.0) * 1_000_000_000))
+            pontos.append(pt)
+        msg.points = pontos
+        self._arm_pub.publish(msg)
 
-        if mode in ('SIM_ONLY', 'MIRROR'):
-            # Publica trajetória completa no Gazebo de uma vez.
-            msg = JointTrajectory()
-            msg.joint_names = ARM_JOINTS
-            pontos = []
-            for i, pose in enumerate(poses):
-                pt = JointTrajectoryPoint()
-                pt.positions = [math.radians(float(v)) for v in pose['q_deg']]
-                pt.velocities = [0.0] * 6
-                total_s = (i + 1) * dur_s
-                pt.time_from_start = Duration(
-                    sec=int(total_s),
-                    nanosec=int((total_s % 1.0) * 1_000_000_000))
-                pontos.append(pt)
-            msg.points = pontos
-            self._arm_pub.publish(msg)
-
-        if mode == 'MIRROR':
+        drv = self._commanded_driver()
+        if drv is not None:
             # Robô real: MovJ + mão por pose, cadenciado por dur_s — paralelo ao Gazebo.
-            drv = self._real_driver
-            if drv is not None and self._robot_connected:
-                try:
-                    drv._send_dash(f'SpeedFactor({speed_pct})')
-                except Exception:
-                    pass
-                for pose in poses:
-                    if self._exec_stop.is_set():
+            try:
+                drv._send_dash(f'SpeedFactor({speed_pct})')
+            except Exception:
+                pass
+            for pose in poses:
+                if self._exec_stop.is_set():
+                    break
+                t_step_start = time.monotonic()
+                if _urdf_to_dobot is not None:
+                    q_urdf = np.array(
+                        [math.radians(float(v)) for v in pose['q_deg']])
+                    q_dobot_deg = np.degrees(_urdf_to_dobot(q_urdf)).tolist()
+                else:
+                    q_dobot_deg = list(pose['q_deg'])
+                # Recusado, encerra o movimento salvo com o motivo na tela.
+                drv.mov_j_joint_deg(q_dobot_deg)
+                if self._exec_stop.is_set():
+                    # O Stop() do botão chegou ao CR10 antes deste MovJ,
+                    # que o levaria à pose assim mesmo.
+                    erro = self._stop_real_arm()
+                    if erro:
+                        self.root.after(0, self._stop_not_confirmed, erro)
+                    break
+                # Aplica pose da mão COVVI se armazenada (Tk-safe via after).
+                self._apply_hand_pose_from_movement(pose)
+                # Aguarda o restante de dur_s para este passo,
+                # verificando _exec_stop a cada 100 ms.
+                deadline = t_step_start + dur_s
+                while not self._exec_stop.is_set():
+                    # Senão o heartbeat vê o braço andar "sem comando" e
+                    # liga o Drag, que impede Start e ⌂ Home de movê-lo.
+                    self._last_robot_cmd_t = time.monotonic()
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0.0:
                         break
-                    t_step_start = time.monotonic()
-                    try:
-                        if _urdf_to_dobot is not None:
-                            q_urdf = np.array(
-                                [math.radians(float(v)) for v in pose['q_deg']])
-                            q_dobot_deg = np.degrees(_urdf_to_dobot(q_urdf)).tolist()
-                        else:
-                            q_dobot_deg = list(pose['q_deg'])
-                        drv.mov_j_joint_deg(q_dobot_deg)
-                    except Exception as exc:
-                        log.warning('MovJ falhou: %s', exc)
-                        break
-                    if self._exec_stop.is_set():
-                        # O Stop() do botão chegou ao CR10 antes deste MovJ,
-                        # que o levaria à pose assim mesmo.
-                        drv.stop_motion()
-                        break
-                    # Aplica pose da mão COVVI se armazenada (Tk-safe via after).
-                    self._apply_hand_pose_from_movement(pose)
-                    # Aguarda o restante de dur_s para este passo,
-                    # verificando _exec_stop a cada 100 ms.
-                    deadline = t_step_start + dur_s
-                    while not self._exec_stop.is_set():
-                        # Senão o heartbeat vê o braço andar "sem comando" e
-                        # liga o Drag, que impede Start e ⌂ Home de movê-lo.
-                        self._last_robot_cmd_t = time.monotonic()
-                        remaining = deadline - time.monotonic()
-                        if remaining <= 0.0:
-                            break
-                        self._exec_stop.wait(min(0.1, remaining))
-        elif mode == 'SIM_ONLY':
+                    self._exec_stop.wait(min(0.1, remaining))
+        else:
             # Itera por pose aplicando mão a cada passo; aguarda dur_s por pose.
             for pose in poses:
                 if self._exec_stop.is_set():

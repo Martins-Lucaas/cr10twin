@@ -13,7 +13,7 @@ Argumentos (todos opcionais):
                        sem arquivo. Troca a ponteira na simulação (mesh,
                        massa, colisão, tcp_link) e em TODOS os nós (IK, TCP,
                        explorer, GUI) via TOUCH_PACK_TOOL.
-    control_mode     sim_only | mirror | real_from_sim (default sim_only)
+    control_mode     sim_only | mirror (default sim_only)
     robot_ip         IP do controlador CR10 real (default 192.168.5.2)
     feedback_port    30004 (8 ms, default) | 30005 (200 ms). A lenta é para
                        link sem fio — ver a descrição do argumento.
@@ -489,9 +489,8 @@ def _build_touch_tool_suffix(cr10_urdf: str, touch_pack_share: str,
 
 # OpaqueFunction: monta nodes/handlers após resolver os argumentos
 _CONTROL_MODE_MAP = {
-    'sim_only':      'SIM_ONLY',
-    'mirror':        'MIRROR',
-    'real_from_sim': 'REAL_FROM_SIM',
+    'sim_only': 'SIM_ONLY',
+    'mirror':   'MIRROR',
 }
 
 
@@ -739,7 +738,9 @@ def launch_setup(context, *args, **kwargs):
             package='touch_pack', executable='mirror_node',
             parameters=[{'robot_ip': robot_ip,
                          'servoj_period_s': servoj_period_s,
-                         'feedback_port': feedback_port}]))
+                         'feedback_port': feedback_port,
+                         'payload_kg': payload_kg,
+                         'payload_cog_z_mm': payload_cog_z_mm}]))
     # Explorer precisa da action do cr10_group_controller — sobe por último.
     late_nodes  = [explorer_node]
 
@@ -818,7 +819,7 @@ def generate_launch_description():
                         'simulação e para todos os nós (IK, TCP, explorer).'),
         DeclareLaunchArgument(
             'control_mode', default_value='sim_only',
-            description='sim_only | mirror | real_from_sim'),
+            description='sim_only | mirror'),
         DeclareLaunchArgument(
             'robot_ip', default_value='192.168.5.2'),
         DeclareLaunchArgument(

@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import collections
 import json
+import statistics
 import threading
 import time
 from contextlib import contextmanager
@@ -365,18 +366,20 @@ class FtReceiverNode(Node):
         self._tare_result_pub.publish(m)
 
     def _apply_tare(self, win: list[list[float]]) -> tuple[bool, float]:
-        """Zera os SEIS eixos pela média da janela. Devolve (ok, deriva_N).
+        """Zera os SEIS eixos pela mediana da janela. Devolve (ok, deriva_N).
 
         A estabilidade é julgada no eixo de CONTROLE: é ele que a malha usa, e
         exigir repouso simultâneo nos seis recusaria tares perfeitamente bons
         por causa de um momento residual do peso da ferramenta.
+
+        Mediana, como o próprio julgamento: 3 N retirados 1,6 s antes do
+        clique passavam por ele e deixavam o zero em 0,60 N pela média.
         """
         drift = self._window_drift([row[self._axis_i] for row in win])
         if drift > self._TARE_STABLE_N:
             return False, drift
-        n = float(len(win))
         with self._lock:
-            self._tare = [sum(row[k] for row in win) / n
+            self._tare = [statistics.median(row[k] for row in win)
                           for k in range(len(FT_AXES))]
             self._tare_done = True
         return True, drift

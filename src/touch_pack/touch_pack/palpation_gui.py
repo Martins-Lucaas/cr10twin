@@ -10,7 +10,7 @@ Funcionalidades:
   • Painel de conexão à MÃO COVVI real (IP + Conectar + ECI + PWR)
     — sobe o subprocesso `covvi_hand_driver server <IP>` e ativa o ECI.
   • Painel de conexão ao ROBÔ CR10 real (IP + Conectar + dropdown de modo
-    SIM_ONLY / MIRROR / REAL_FROM_SIM) — abre as 3 sockets TCP do
+    SIM_ONLY / MIRROR) — abre as 3 sockets TCP do
     controlador e executa a sequência ClearError + EnableRobot.
   • Botão ■ E-STOP — chama StopRobot+DisableRobot e abre a mão.
 
@@ -84,7 +84,7 @@ _PHASE_ENDED = ('IDLE', 'DONE', 'ABORTED', 'FROZEN')
 # Constantes compartilhadas (fonte única GUI ↔ explorer ↔ nós auxiliares).
 from .constants import (
     ARM_JOINTS, HAND_JOINTS, HAND_POINT_DEG, POINTING_SEED_DEG,
-    LEARNING_RUN_TOPIC,
+    LEARNING_RUN_TOPIC, RUN_START_GRACE_S, RUN_WARNING_TOPIC,
     FORCE_ABORT_LIMIT_N as _FORCE_ABORT_LIMIT_N,
     CONTACT_ON_N as _CONTACT_ON_N,
     CONTACT_OFF_FRAC as _CONTACT_OFF_FRAC,
@@ -416,6 +416,9 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
         # Run de aprendizado da home: a gravação automática é descartada.
         self.create_subscription(
             String, LEARNING_RUN_TOPIC, self._cb_learning_run, QOS_COMMAND)
+        self.create_subscription(
+            String, RUN_WARNING_TOPIC, lambda m: self.root.after(
+                0, self._set_status, str(m.data), WARN), 10)
         self._stop_pub = self.create_publisher(
             String, '/palpation/stop', 10)
         self._pause_pub = self.create_publisher(
@@ -604,10 +607,10 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
         self._robot_reconnect_thread: threading.Thread | None = None
         self._robot_reconnecting: bool = False
 
-        # Mirror MovJ — em modo MIRROR, cada nova trajetória publicada em
-        # /cr10_group_controller/joint_trajectory dispara um
-        # MovJ(joint={...}) para o braço real, usando o ÚLTIMO ponto da
-        # trajetória (o alvo).
+        # Mirror MovJ — em modo MIRROR, cada pose que ESTA tela manda ao
+        # simulador dispara um MovJ(joint={...}) para o braço real
+        # (_mirror_command). O tópico da trajetória não é ouvido: qualquer
+        # outro programa que publicasse nele moveria o CR10, sem limite.
         self._mirror_timer: threading.Timer | None = None
         self._mirror_timer_lock = threading.Lock()
         # Guarda de reentrância do botão Start: cobre a janela entre o clique
@@ -627,13 +630,6 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
         # para o braço real via MovJ.
         self._latest_joint_rad: list[float] | None = None
         self._mirror_poll_thread: threading.Thread | None = None
-        # Subscrição na trajetória comandada (não na pose medida do sim):
-        # captura sliders manuais e palpação autônoma com a mesma latência,
-        # sem competir com /joint_states (que lagga atrás do comando).
-        self.create_subscription(
-            JointTrajectory,
-            '/cr10_group_controller/joint_trajectory',
-            self._cb_arm_trajectory, 1)  # depth=1: só o setpoint mais recente
         # /joint_states: posição real (simulada) do braço — usado pelo
         # mirror poll loop para capturar palpação via action server.
         self.create_subscription(
@@ -673,7 +669,7 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
         # Parâmetros ROS sobrescrevem robot.json (permitem override via launch/CLI).
         if self._param_robot_ip:
             self._robot_cfg['robot_ip'] = self._param_robot_ip
-        if self._param_robot_mode in ('SIM_ONLY', 'MIRROR', 'REAL_FROM_SIM'):
+        if self._param_robot_mode in ('SIM_ONLY', 'MIRROR'):
             self._robot_cfg['robot_mode'] = self._param_robot_mode
 
         # Força do eixo de controle (N, compressão positiva). `_raw` é a
@@ -839,7 +835,6 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
         # o Gazebo reproduz o feedback medido do braço real (perfil de
         # velocidade físico) em vez da duração heurística do slider.
         self._mirror_follow_until: float = 0.0
-        self._mirror_following: bool = False
         self._follow_last_q: np.ndarray | None = None
         self._follow_last_t: float | None = None
         self._follow_still_ticks: int = 0
@@ -2365,11 +2360,10 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
         pt.time_from_start = self._duration_msg(duration_s)
         msg.points = [pt]
         self._arm_pub.publish(msg)
+        self._mirror_command(positions_rad)
         # Até o braço chegar, eles mostram o alvo (_sliders_follow_arm).
         self._sliders_follow = False
         self._arm_cmd_until = time.monotonic() + duration_s + ARM_STILL_S
-        # MIRROR é tratado pela subscrição em /cr10_group_controller/joint_trajectory
-        # — captura este publish e também o do tactile_explorer numa única rota.
 
     def _publish_arm_q(self, q_rad, duration_s: float) -> None:
         """Publica UMA pose articular no JTC do braço, sem passar pelos
@@ -2387,26 +2381,17 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
         pt.time_from_start = self._duration_msg(duration_s)
         msg.points = [pt]
         self._arm_pub.publish(msg)
+        self._mirror_command(pt.positions)
 
-
-
-    # Subscrição no tópico de trajetória comandada
-    def _cb_arm_trajectory(self, msg: JointTrajectory) -> None:
-        """Captura trajetórias publicadas em /cr10_group_controller/joint_trajectory."""
+    def _mirror_command(self, q_rad) -> None:
+        """A pose que esta tela mandou ao simulador vai também ao CR10."""
         if self._robot_mode != 'MIRROR':
             return
         # Com o braço na câmera, quem o leva é o ServoJ do _mirror_poll_loop.
         if self._cam_arm is not None:
             return
-        # `points` vem dos stubs do ROS como Sequence|Set — indexar um Set
-        # não existe para o checker, e em runtime é sempre lista. A cópia
-        # local é a lista de verdade, usada por todo o resto do callback.
-        pontos = list(msg.points)
         # Drag teach ativo → motores liberados, não enviar comandos de posição.
         if self._drag_enabled:
-            return
-        # Publicado antes de um Stop: viraria MovJ depois dele.
-        if time.monotonic() < self._mirror_mute_until:
             return
         # Arrasto 3D do TCP: por padrão ele é SÓ simulação. O espelhamento
         # exige o opt-in explícito na aba (checkbox "Mirror to the real
@@ -2423,17 +2408,7 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
             phase = self._latest_phase
         if phase not in ('IDLE', 'DONE', 'ABORTED'):
             return  # palpação ativa → ServoJ poll loop assume
-        if not pontos:
-            return
-        # Eco do follow real→sim: as posições MEDIDAS re-publicadas no tópico
-        # (com velocities) não devem gerar MovJ de volta ao próprio feedback.
-        # Sliders publicam sem velocities e continuam passando normalmente.
-        if self._mirror_following and pontos[-1].velocities:
-            return
-        positions_rad = list(pontos[-1].positions)
-        if len(positions_rad) < 6:
-            return
-        self._mirror_movj_debounced(positions_rad[:6])
+        self._mirror_movj_debounced(list(q_rad))
 
     def _cb_joint_states(self, msg: JointState) -> None:
         """Armazena posições URDF das juntas do braço — alimenta o mirror poll."""
@@ -2487,7 +2462,7 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
 
         A CORREÇÃO é usar o caminho que já funciona: `_apply_arm_home` é
         exatamente o botão ⌂ Home — publica a home nos sliders (o simulador
-        vai por trajetória) e o `_cb_arm_trajectory` a converte num MovJ
+        vai por trajetória) e o `_mirror_command` a converte num MovJ
         articular para o braço real, com SpeedFactor e a janela de follow
         real→sim. Movimento PTP controlado pelo firmware, não um degrau de
         ServoJ. Só depois de os dois chegarem é que a palpação começa.
@@ -2605,9 +2580,7 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
         """
         self._prehoming = False
         self._starting_palpation = False
-        # O MovJ sai 80 ms depois da trajetória (debounce), e o eco do último
-        # ponto publicado ainda pode estar a caminho.
-        self._mirror_mute_until = time.monotonic() + 0.2
+        # O MovJ sai 80 ms depois da trajetória (debounce).
         with self._mirror_timer_lock:
             if self._mirror_timer is not None:
                 self._mirror_timer.cancel()
@@ -3003,7 +2976,10 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
             pass
         try:
             self._logger_proc = subprocess.Popen(
-                ['ros2', 'run', 'touch_pack', 'palpation_logger'],
+                # As aspas mantêm o parâmetro como texto: a grade errada faz
+                # o logger descartar todo quadro do toque.
+                ['ros2', 'run', 'touch_pack', 'palpation_logger',
+                 '--ros-args', '-p', f"sensor:='{self._touch_spec.key}'"],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 start_new_session=True)
@@ -3708,9 +3684,14 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
             self._latest_phase = phase
             # Fim do run → fecha a gravação que o próprio run abriu. Via
             # `after` porque _stop_recording toca widgets Tk e esta callback
-            # roda na thread do executor ROS.
-            ended = (msg.phase in ('DONE', 'ABORTED', 'FROZEN')
-                     and self._rec_fh is not None and self._rec_auto)
+            # roda na thread do executor ROS. Sem mudança de fase desde o
+            # Start, o status ainda é o do run anterior — ou, passado o
+            # prazo, o explorer recusou este.
+            ended = (self._rec_fh is not None and self._rec_auto and (
+                msg.phase in ('DONE', 'ABORTED', 'FROZEN')
+                if self._phase_t_start >= self._start_published_t
+                else time.time() - self._start_published_t
+                > RUN_START_GRACE_S))
             self._latest_cycle = int(msg.cycle)
             self._latest_cycles_total = int(msg.cycles_total)
             self._paused = bool(msg.paused)
@@ -4045,27 +4026,20 @@ class PalpationGUI(SensorsMixin, PosesMixin, RobotMixin, FtAxesMixin, FtChartsMi
         msg = String()
         msg.data = 'stop'
         self._stop_pub.publish(msg)
-        # Estes mandam pontos sem parar: o próximo moveria o braço de novo.
-        if self._imu_tracking:
-            self._imu_stop_tracking(None)
-        if self._manip_active:
-            self._manip_cancel_drag()
-        self._cam_arm = None
-        if self._cam_mirror_var is not None:
-            self._cam_mirror_var.set(False)
         # Antes do Stop(): o que ainda não saiu não pode sair depois dele.
-        self._cancel_pending_start()
-        self._exec_stop.set()       # movimento salvo: não manda a próxima pose
+        self._silence_motion()
         # Para o movimento atual e limpa a fila do braço, sem desabilitar.
-        if self._robot_connected and self._real_driver is not None:
-            self._real_driver.stop_motion()
+        erro = self._stop_real_arm()
         # Congela o poll loop: define last_target = posição atual para que
         # o dedup bloqueie novos ServoJ até o braço realmente se mover de novo.
         cur = self._latest_joint_rad
         if cur is not None:
             self._mirror_last_target = np.asarray(cur, dtype=np.float64)
         self._arm_stopped()
-        self._set_status('Stopped by the operator.', WARN)
+        if erro:
+            self._stop_not_confirmed(erro)
+        else:
+            self._set_status('Stopped by the operator.', WARN)
 
     def _movement_block_reason(self) -> str:
         """Motivo para não disparar um movimento salvo, ou '' se pode.

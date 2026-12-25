@@ -176,7 +176,6 @@ class CameraMixin:
         """Solta o braço onde ele está."""
         if self._cam_arm is None:
             return
-        self._mirror_mute_until = time.monotonic() + 0.2   # eco do último ponto
         self._cam_arm = None
         if self._cam_arm_after is not None:
             self.root.after_cancel(self._cam_arm_after)

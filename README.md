@@ -325,7 +325,7 @@ cr10twin/
 ## Connecting the real hardware (optional)
 
 - **COVVI hand:** from the GUI (`touch_pack`/`grasp_ml_pack`), enter the IP and click **Connect** → **ECI ON** → **PWR ON**. Internally this starts `ros2 run covvi_hand_driver server <IP>`.
-- **CR10:** set `robot_ip` and use `control_mode:=mirror` (mirrors the real arm in sim) or `real_from_sim`. For *drag teach*, put the controller in **REMOTE mode** on the teach pendant.
+- **CR10:** set `robot_ip` and use `control_mode:=mirror` (the real arm follows the simulated one). For *drag teach*, put the controller in **REMOTE mode** on the teach pendant.
 - **Load cell (FA7155):** RS485 → USB through the CH343 converter, no firmware of ours. `ft_receiver` is the sole owner of the port and auto-detects it by the WCH VID `0x1A86`; it publishes `/ft_sensor/wrench` plus the `/load_cell/*` contract the modulation loop consumes.
 - **IMUs (WBAN-Inercial):** with `end_effector:=hand`, `imu:=true` (default) starts `imu_node`; set `imu_iface` to the local IP of the interface the ESPs are on and `wban_dir` to the KINESIS checkout it imports.
 - **Touch sensor (STM32):** connects over USB (115200 baud) — the GUI reads the serial port directly in the **Sensors** tab. Pick the array with `sensor:=4` (4×4, sends `I_final`) or `sensor:=5` (5×5, no TOTAL line). Flash the firmware from `sensors/touch_5x5/` or `sensors/touch_4x4/` to match. Without a local serial port, run a plotter from that sensor's `tools/` and relay over UDP: port **8081** for the scalar (`touch_receiver`) and **8082** for the raw frame.

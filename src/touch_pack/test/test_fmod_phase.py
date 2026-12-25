@@ -332,9 +332,13 @@ def test_gui_nao_prende_o_servoj_em_30ms():
     assert '_PERIOD = 0.030' not in src
     assert '_servoj_period_s' in src
     # E o `t=` do ServoJ tem de acompanhar o período do laço: mandar pontos a
-    # cada 20 ms com t=30 ms faz o controlador interpolar noutra grade.
-    full = inspect.getsource(gui_robot)
-    assert full.count('servoj_period_s=getattr(') == 2
+    # cada 20 ms com t=30 ms faz o controlador interpolar noutra grade. A
+    # config é uma só, para o Connect e para a reconexão automática.
+    g = object.__new__(gui_robot.RobotMixin)
+    g._servoj_period_s, g._feedback_port = 0.020, 30005
+    cfg = g._driver_cfg('127.0.0.1')
+    assert (cfg.servoj_period_s, cfg.feedback_port) == (0.020, 30005)
+    assert inspect.getsource(gui_robot).count('CR10RealDriverConfig(') == 1
 
 
 def test_banda_morta_tem_fonte_unica():

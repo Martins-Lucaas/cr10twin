@@ -8,9 +8,9 @@ standalone reproduz o núcleo daquele comportamento:
   • Fase de palpação ATIVA (tudo que NÃO é IDLE/DONE/ABORTED — inclui
     CALIBRATING, TRANSIT e MODULATING): ServoJ a 33 Hz com a posição lida
     de /joint_states — latência mínima para o controle de força.
-  • Fase inativa (IDLE/DONE/ABORTED): MovJ com debounce de 80 ms a partir
-    do ÚLTIMO ponto publicado em /cr10_group_controller/joint_trajectory
-    (cobre jog de outros publishers), idêntico ao padrão da DobotAPI.
+  • Fase inativa (IDLE/DONE/ABORTED): o CR10 fica parado. O tópico da
+    trajetória não é ouvido: qualquer programa que publicasse nele moveria o
+    braço real, sem limite de distância.
 
 Recursos exclusivos da GUI (drag teach, execução de movimentos salvos,
 bridge de força) NÃO são replicados aqui.
@@ -40,21 +40,18 @@ from rclpy.node import Node
 
 from sensor_msgs.msg import JointState
 from std_msgs.msg import String
-from trajectory_msgs.msg import JointTrajectory
 from touch_pack_msgs.msg import PalpationStatus
 
 from .constants import (
     ARM_JOINTS, PHASE_CODES, ROBOT_CONFIG_FILE, SERVOJ_DEADBAND_RAD,
     SERVOJ_MAX_GAP_RAD,
 )
-from .kinematics import urdf_to_dobot
 from .real_driver import (
     CR10AlarmError, CR10RealDriver, CR10RealDriverConfig,
     CR10RealDriverError, FEEDBACK_PORT, SERVOJ_T_MIN_S,
 )
 
 _PERIOD_S = 0.030          # 33 Hz — mesmo período do streaming do explorer
-_MOVJ_DEBOUNCE_S = 0.08    # coalesce de publicações em rajada no jog
 # Banda morta do ServoJ — importada de constants.py, onde mora a fonte única
 # (a palpation_gui comanda o MESMO braço e o tactile_explorer avisa quando a
 # onda pedida é menor que ela). O alias local existe porque este módulo e os
@@ -68,7 +65,7 @@ _RECONNECT_BACKOFF_S = (2.0, 5.0, 10.0, 30.0)
 # invisível para o espelho. Foi o que aconteceu com CALIBRATING e TRANSIT —
 # as duas percorrem retas cartesianas (_cartesian_batch_to) publicadas como UMA
 # JointTrajectory, e com elas fora da lista o ServoJ calava e quem assumia era
-# o MovJ debounced do _cb_trajectory: o braço real fazia um PTP ARTICULAR até
+# o MovJ do jog (que este nó tinha): o braço real fazia um PTP ARTICULAR até
 # o ponto final em vez da reta, e o primeiro ServoJ da fase seguinte saía sem
 # banda morta (o _last_servoj_q tinha sido zerado) para uma pose dezenas de mm
 # adiante, com t=30 ms. Fase desconhecida agora conta como ATIVA, que é o lado
@@ -105,6 +102,11 @@ class MirrorNode(Node):
         self.declare_parameter('feedback_port', FEEDBACK_PORT)
         self._feedback_port = int(
             self.get_parameter('feedback_port').value or FEEDBACK_PORT)
+        # Carga da ferramenta montada (SetPayload), como na GUI.
+        self._payload_kg = float(
+            self.declare_parameter('payload_kg', 0.5).value)
+        self._payload_cog_z_mm = float(
+            self.declare_parameter('payload_cog_z_mm', 50.0).value)
 
         self._servoj_period_s = float(
             self.get_parameter('servoj_period_s').value or _PERIOD_S)
@@ -127,16 +129,11 @@ class MirrorNode(Node):
         self._ja_conectou = False
         self._stop = threading.Event()
         self._last_servoj_q: np.ndarray | None = None
-        self._movj_timer: threading.Timer | None = None
-        self._movj_lock = threading.Lock()
 
         self.create_subscription(
             JointState, '/joint_states', self._cb_joints, 50)
         self.create_subscription(
             PalpationStatus, '/palpation/status', self._cb_status, 10)
-        self.create_subscription(
-            JointTrajectory, '/cr10_group_controller/joint_trajectory',
-            self._cb_trajectory, 1)
         self._stop_pub = self.create_publisher(String, '/palpation/stop', 10)
 
         threading.Thread(target=self._connect_loop, daemon=True,
@@ -172,7 +169,10 @@ class MirrorNode(Node):
                     ip=ip,
                     config=CR10RealDriverConfig(
                         servoj_period_s=self._servoj_period_s,
-                        feedback_port=self._feedback_port))
+                        feedback_port=self._feedback_port,
+                        payload_kg=self._payload_kg,
+                        payload_cog_m=(0.0, 0.0,
+                                       self._payload_cog_z_mm * 1e-3)))
                 drv.connect()
                 # enable() limpa alarme. Ao subir o nó, quem pediu foi o
                 # operador; numa reconexão, ninguém.
@@ -235,39 +235,6 @@ class MirrorNode(Node):
             return   # mensagem parcial (mão) — ignorar
         with self._lock:
             self._latest_q = q
-
-    def _cb_trajectory(self, msg: JointTrajectory) -> None:
-        """Jog (fase inativa): MovJ debounced para o último alvo."""
-        with self._lock:
-            phase = self._phase
-            connected = self._connected
-        if not connected or _is_active(phase):
-            return   # palpação ativa → ServoJ loop assume
-        if not msg.points:
-            return
-        target = list(list(msg.points)[-1].positions)
-        if len(target) < 6:
-            return
-        with self._movj_lock:
-            if self._movj_timer is not None:
-                self._movj_timer.cancel()
-            self._movj_timer = threading.Timer(
-                _MOVJ_DEBOUNCE_S, self._movj_send, args=[target[:6]])
-            self._movj_timer.daemon = True
-            self._movj_timer.start()
-
-    def _movj_send(self, q_urdf: list[float]) -> None:
-        with self._lock:
-            drv = self._driver
-            phase = self._phase
-        if drv is None or _is_active(phase):
-            return   # race guard: fase mudou durante o debounce
-        try:
-            q_dobot_deg = list(np.degrees(
-                urdf_to_dobot(np.asarray(q_urdf, dtype=np.float64))))
-            drv.mov_j_joint_deg(q_dobot_deg)
-        except CR10RealDriverError as exc:
-            self._drop_connection(exc)
 
     # ── ServoJ loop (palpação ativa) ─────────────────────────────────
     def _servoj_loop(self) -> None:

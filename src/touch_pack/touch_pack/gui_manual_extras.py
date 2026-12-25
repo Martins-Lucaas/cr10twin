@@ -138,7 +138,6 @@ class ManualExtrasMixin:
     _arm_cmd_until = 0.0          # até quando vale o último comando deles
     _arm_q_prev = [0.0] * 6       # pose do braço no tick anterior
     _arm_target = ('', '')        # texto e cor de _refresh_arm_target
-    _mirror_mute_until = 0.0      # ver _cancel_pending_start
 
     # Sliders × braço
     def _manual_tick(self) -> None:
@@ -247,7 +246,12 @@ class ManualExtrasMixin:
 
     def _arm_block_reason(self) -> str:
         """Por que os controles manuais não moveriam o braço, ou ''."""
-        return self._movement_block_reason() or self._manip_gate_reason()
+        motivo = self._movement_block_reason() or self._manip_gate_reason()
+        # Sem saber onde o braço está, os sliders são o último alvo do
+        # simulador, e o jog levaria o CR10 até ele.
+        if not motivo and self._arm_pose_deg() is None:
+            motivo = 'no reading of where the arm is'
+        return motivo
 
     # Juntas
     def _build_joint_card(self, parent: tk.Frame) -> None:

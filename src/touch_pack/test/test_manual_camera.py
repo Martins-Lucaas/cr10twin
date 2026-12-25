@@ -58,7 +58,7 @@ class _Camera:
             root=raiz, _robot_mode='SIM_ONLY', _end_effector='hand',
             _latest_joint_rad=list(HOME), _imu_mirror_on=False,
             _manip_mirror_on=False, _follow_last_q=None,
-            _mirror_following=False, _manip_release_after=None,
+            _manip_release_after=None,
             arm_sliders={j: tk.DoubleVar(raiz, value=math.degrees(v))
                          for j, v in zip(ARM_JOINTS, HOME)},
             _cam_mirror_var=tk.BooleanVar(raiz, value=False),
@@ -86,10 +86,9 @@ class _Camera:
         self.r.passa(s, cada)
 
     def simulador_chega(self):
-        """O simulador cumpre o último ponto publicado; o eco volta."""
+        """O simulador cumpre o último ponto publicado."""
         msg = self.g._arm_pub.msgs[-1]
         self.g._latest_joint_rad = list(msg.points[-1].positions)
-        self.g._cb_arm_trajectory(msg)
 
     def liga_e_pega(self):
         self.g._toggle_cam_arm()
@@ -290,7 +289,6 @@ def test_faixa_que_nao_cabe_diz_por_que(cam):
 class _LacoCamera(_LacoGUI):
     def __init__(self, robo, arm):
         super().__init__(robo)
-        self.g._mirror_following = False
         self.g._cam_arm = arm
         self.g._cam_arm_off = lambda msg, _cor: (
             self.g.status.append(msg), setattr(self.g, '_cam_arm', None))

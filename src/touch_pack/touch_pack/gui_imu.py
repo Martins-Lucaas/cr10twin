@@ -15,7 +15,7 @@ Regras que não são óbvias olhando o código:
     de 80 ms a cada trajetória recebida; publicar o mesmo alvo a 30 Hz faria
     o braço real nunca receber o MovJ;
   * o braço real só recebe alguma coisa com "→ real CR10" marcado E o robô
-    em MIRROR (gate em `_cb_arm_trajectory`). Sem isso, só o sim;
+    em MIRROR (gate em `_mirror_command`). Sem isso, só o sim;
   * dado velho congela: se um IMU usado ficar IMU_STALE_S sem mensagem, o
     alvo para onde está (não extrapola).
 """
@@ -99,7 +99,7 @@ CALIB_SHOW_S = 8.0   # quanto tempo o resultado fica no LED/label
 class IMUMixin:
     """Aba IMU: rastreio cartesiano do CR10 por IMUs (modo hand)."""
 
-    # Defaults de classe: `_on_close` e `_cb_arm_trajectory` consultam estes
+    # Defaults de classe: `_on_close` e `_mirror_command` consultam estes
     # nomes também no modo touch_tool, em que a aba nunca é construída.
     _imu_tracking = False
     _imu_mirror_on = False

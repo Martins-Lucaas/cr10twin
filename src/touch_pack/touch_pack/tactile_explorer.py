@@ -142,10 +142,8 @@ from .plane_probe import (
     angle_between_deg as _angle_between_deg,
     attack_dir_from_normal as _attack_dir_from_normal,
     fit_plane as _fit_plane,
-    probe_pattern as _probe_pattern,
     sagitta_m as _sagitta_m,
     SAGITTA_MAX_M_DEFAULT as _SAGITTA_MAX_M,
-    probe_ring_from_grid as _probe_ring_from_grid,
     validate_fit as _validate_fit,
 )
 from .lc_filter import (   # noqa: F401 — _MEDIAN_N é reexportado
@@ -182,15 +180,10 @@ from .constants import (   # noqa: F401 — alguns só são reexportados
     MATRIX_MAX_POINTS as _MATRIX_MAX_POINTS,
     MATRIX_SPAN_MAX_MM as _MATRIX_SPAN_MAX_MM,
     PROBE_ALIGN_POINTS_DEFAULT as _ALIGN_POINTS_DEFAULT,
-    PROBE_ALIGN_POINTS_MIN as _ALIGN_MIN_POINTS,
     PROBE_ALIGN_POINTS_MAX as _ALIGN_MAX_POINTS,
     PROBE_ALIGN_RADIUS_MM_DEFAULT as _ALIGN_RADIUS_MM,
-    PROBE_ALIGN_RADIUS_MM_MIN as _ALIGN_RADIUS_MM_MIN,
-    PROBE_ALIGN_RADIUS_MM_MAX as _ALIGN_RADIUS_MM_MAX,
     PROBE_ALIGN_FORCE_N_DEFAULT as _ALIGN_PROBE_FORCE_N,
     PROBE_ALIGN_RETRACT_MM_DEFAULT as _ALIGN_RETRACT_MM,
-    PROBE_ALIGN_RETRACT_MM_MIN as _ALIGN_RETRACT_MM_MIN,
-    PROBE_ALIGN_RETRACT_MM_MAX as _ALIGN_RETRACT_MM_MAX,
     PROBE_ALIGN_TILT_MAX_DEG_DEFAULT as _ALIGN_TILT_MAX_DEG,
     PROBE_ALIGN_TILT_HARD_MAX_DEG as _ALIGN_TILT_HARD_MAX_DEG,
     STEP_MAX_LEVELS,
@@ -239,7 +232,8 @@ from .explorer_constants import (   # noqa: F401 — reexportação
     _FMOD_CLIP_LAG_FRAC, _FMOD_LIMIT_RECOVER_CYCLES,
     _FMOD_LIMIT_RECOVER_STEP, _FMOD_MIN_MEAS_RATE_MULT,
     _FMOD_DEADBAND_MIN_RATIO,
-    _FMOD_QUIET_FLOOR_M, _FORCE_STALE_S, _START_MAX_AGE_S, _CTRL_DT,
+    _FMOD_QUIET_FLOOR_M, _FORCE_STALE_S, _START_FUTURE_TOL_S,
+    _START_MAX_AGE_S, _CTRL_DT,
     _CTRL_LOOK, _CTRL_WIN, _SLIDE_WIN, _JAC_LAM, _ORI_GAIN,
     _SLIDE_END_TOL_M, _SLIDE_LATE_S, _SLIDE_CATCHUP_STEPS, _PACE_MAX_PERIOD_S,
     _Z_CORR_GAIN, _HOME_MAX_RAD_S, _SETTLE_TICKS,
@@ -1064,6 +1058,11 @@ class TactileExplorer(AttackMixin, Node):
         if self._start_is_stale(msg):
             return
         with self._start_lock:
+            # Por 0,5 s depois do DONE o run anterior ainda ocupa o nó, e um
+            # Start nesse meio-tempo sumia com a tela dizendo que começou.
+            if (self._phase in ('DONE', 'ABORTED', 'IDLE')
+                    and self._protocol_thread is not None):
+                self._protocol_thread.join(timeout=1.0)
             if self._busy.is_set():
                 self.get_logger().warn(
                     f'Recebido /palpation/start mas explorer está em '
@@ -1091,7 +1090,10 @@ class TactileExplorer(AttackMixin, Node):
             if started:
                 with self._params_lock:
                     # O ângulo manual não aprende a home: o run é o ensaio.
+                    # Nem o MATRIX_MAP, que parte da pose de jog: a home nunca
+                    # seria aprendida, e todo mapa era descartado.
                     learning = (self._learned_contact_m is None
+                                and self._mode != 'MATRIX_MAP'
                                 and not self._align_msg.get('manual', False))
                 if learning:
                     # Home sem contato aprendido: este run só rasteja para
@@ -1118,8 +1120,9 @@ class TactileExplorer(AttackMixin, Node):
         pose que já não é a de quando o comando foi emitido.
 
         `stamp` zerado = publisher antigo ou `ros2 topic pub` sem o campo:
-        aceita, como os demais campos novos. Stamp no futuro (relógios
-        diferentes) também passa — só o passado distante é recusado.
+        aceita, como os demais campos novos. Stamp no FUTURO é recusado como
+        o velho: reiniciado, este nó tem o relógio em 0 até o primeiro
+        /clock, e todo start retido parecia vir do futuro.
         """
         stamp = getattr(msg, 'stamp', None)
         if stamp is None:
@@ -1128,11 +1131,12 @@ class TactileExplorer(AttackMixin, Node):
         if t_msg <= 0.0:
             return False
         age_s = self.get_clock().now().nanoseconds * 1e-9 - t_msg
-        if age_s <= _START_MAX_AGE_S:
+        if -_START_FUTURE_TOL_S <= age_s <= _START_MAX_AGE_S:
             return False
         self.get_logger().warn(
             f'/palpation/start ignorado: comando de {age_s:.0f} s atrás '
-            f'(teto {_START_MAX_AGE_S:.0f} s). É o latch TRANSIENT_LOCAL de '
+            f'(aceito: até {_START_MAX_AGE_S:.0f} s; negativo = de antes de '
+            'este nó subir). É o latch TRANSIENT_LOCAL de '
             'uma sessão anterior, não um pedido novo — publique de novo pela '
             'GUI para rodar.')
         return True
@@ -1143,6 +1147,14 @@ class TactileExplorer(AttackMixin, Node):
         Devolve True se a thread arrancou — é o que diz ao _cb_start se o
         _busy fica marcado ou deve ser liberado.
         """
+        if not any(msg.home_deg):
+            # Campo ausente (`ros2 topic pub` sem ele) chega como seis zeros,
+            # e o braço ia esticado até lá.
+            self.get_logger().error(
+                'home_deg ausente ou todo zero — run RECUSADO. É para lá que '
+                'o braço vai antes e depois do ensaio.')
+            self._set_phase('ABORTED')
+            return False
         with self._params_lock:
             self._target_depth_mm = float(msg.depth_mm)
             # Setpoint de força — saturado no máximo selecionável.
@@ -2527,133 +2539,6 @@ class TactileExplorer(AttackMixin, Node):
     #      de referência. Girar antes de retrair arrastaria a ponteira sobre
     #      a peça — o punho gira em torno do pulso, não da ponta, então a
     #      ponta varre um arco de raio ≈ comprimento da ferramenta.
-
-    def _align_params(self) -> dict | None:
-        """Configuração saturada da calibração, ou None se desligada.
-
-        Fonte: os campos probe_align_* da PalpationStart quando a mensagem os
-        trouxe (self._align_from_msg, gravado por _cb_start); senão os
-        parâmetros ROS probe_align_*, que é o caminho de quem roda sem GUI.
-        Mesma precedência de _force_profile.
-
-        Os tetos aqui não são estética de validação: `points` abaixo de 3 não
-        define plano, e `tilt_max_deg` acima de _ALIGN_TILT_HARD_MAX_DEG
-        autorizaria uma rotação de punho que a ponteira não sobrevive. Um
-        valor fora da faixa é SATURADO, não recusado — a calibração é
-        opcional e não deve derrubar o experimento por um typo.
-        """
-        with self._params_lock:
-            from_msg = self._align_from_msg
-            on = self._align_on
-            raw = dict(self._align_msg)
-        try:
-            if from_msg:
-                if not on:
-                    return None
-                src = 'GUI'
-            else:
-                if not bool(self.get_parameter('probe_align_enable').value):
-                    return None
-                src = 'param'
-                raw = {
-                    'points': int(
-                        self.get_parameter('probe_align_points').value),
-                    'radius_mm': float(
-                        self.get_parameter('probe_align_radius_mm').value),
-                    'force_n': float(
-                        self.get_parameter('probe_align_force_n').value),
-                    'retract_mm': float(
-                        self.get_parameter('probe_align_retract_mm').value),
-                    'tilt_max_deg': float(
-                        self.get_parameter('probe_align_tilt_max_deg').value),
-                }
-        except Exception as exc:
-            self.get_logger().warn(
-                f'[ALIGN] configuração ilegível ({exc}) — calibração '
-                'desligada; a descida segue na vertical.')
-            return None
-
-        def _or_default(key: str, default: float) -> float:
-            """0/ausente = usar o default, como nos demais campos numéricos
-            da PalpationStart."""
-            try:
-                v = float(raw.get(key) or 0.0)
-            except (TypeError, ValueError):
-                v = 0.0
-            return v if v > 0.0 else float(default)
-
-        return {
-            'src': src,
-            'n': int(np.clip(int(_or_default('points', _ALIGN_POINTS_DEFAULT)),
-                             _ALIGN_MIN_POINTS, _ALIGN_MAX_POINTS)),
-            'radius_m': float(np.clip(
-                _or_default('radius_mm', _ALIGN_RADIUS_MM),
-                _ALIGN_RADIUS_MM_MIN, _ALIGN_RADIUS_MM_MAX)) * 1e-3,
-            'force_n': float(np.clip(
-                _or_default('force_n', _ALIGN_PROBE_FORCE_N),
-                3.0 * _CONTACT_ON_N, _FORCE_SETPOINT_MAX_N)),
-            'retract_m': float(np.clip(
-                _or_default('retract_mm', _ALIGN_RETRACT_MM),
-                _ALIGN_RETRACT_MM_MIN, _ALIGN_RETRACT_MM_MAX)) * 1e-3,
-            'tilt_max_deg': float(np.clip(
-                _or_default('tilt_max_deg', _ALIGN_TILT_MAX_DEG),
-                1.0, _ALIGN_TILT_HARD_MAX_DEG)),
-            # Sem saturação: o ângulo É a variável do ensaio, e trocá-lo em
-            # silêncio geraria dados de outro experimento. Ver
-            # _manual_attack_refusal.
-            'manual': bool(raw.get('manual', False)),
-            'manual_tilt_deg': float(raw.get('manual_tilt_deg', 0.0)),
-            'manual_azimuth_deg': float(raw.get('manual_azimuth_deg', 0.0)),
-        }
-
-    def _align_offsets(self, cfg: dict) -> tuple[np.ndarray, str, bool]:
-        """Onde a sonda vai encostar (offsets XY relativos à referência) e a
-        frase que descreve isso no log.
-
-        No MATRIX_MAP a geometria já foi desenhada pelo usuário: o anel meio
-        passo FORA dos cantos da grade mede o plano da região que o ensaio
-        realmente percorre, sem tocar nenhum ponto que será identado depois.
-        O raio da GUI é um número solto ao lado da grade — capaz de mandar
-        os toques para fora da amostra numa grade pequena, e de medir menos
-        inclinação do que existe numa grande.
-
-        Fora do MATRIX_MAP não há grade, e o polígono do raio é a única
-        geometria possível. Grade curta demais também cai nele: um braço de
-        alavanca menor que o piso do próprio raio deixaria a inclinação
-        enterrada no ruído dos toques.
-
-        O terceiro elemento diz se o PRIMEIRO offset é o centro (0, 0). Ele
-        vem no polígono e não no anel da grade: no polígono o centro é o
-        próprio alvo do ensaio — que a descida de trabalho vai identar logo
-        depois de qualquer jeito — enquanto no MATRIX o centro do anel cai
-        no meio da grade, possivelmente sobre um ponto que ainda será medido,
-        e pré-condicioná-lo tiraria esse ponto da comparação. A curvatura no
-        MATRIX aparece sozinha: a penetração de CADA waypoint contra o plano
-        da origem já vai para o matrix.csv.
-        """
-        with self._params_lock:
-            wps = self._matrix_wps.copy()
-        if self._mode == 'MATRIX_MAP' and len(wps):
-            # A origem (0, 0) não vai na lista de waypoints, mas é um nó da
-            # grade e entra no retângulo que o anel envolve.
-            nodes = np.vstack([np.zeros((1, 2)), wps])
-            try:
-                ring = _probe_ring_from_grid(
-                    nodes, min_half_extent_m=_ALIGN_RADIUS_MM_MIN * 1e-3)
-            except ValueError as exc:
-                self.get_logger().warn(
-                    f'[ALIGN] a grade não serve de padrão de sondagem '
-                    f'({exc}) — sondando o polígono da GUI.')
-            else:
-                lo, hi = ring.min(axis=0), ring.max(axis=0)
-                return ring, (
-                    f'{len(ring)} toques nos cantos da grade, meio passo '
-                    f'para fora ({(hi[0]-lo[0])*1e3:.1f} × '
-                    f'{(hi[1]-lo[1])*1e3:.1f} mm)'), False
-        return (_probe_pattern(cfg['n'], cfg['radius_m'], with_center=True),
-                f'1 toque no CENTRO (o alvo) + {cfg["n"]} num círculo de '
-                f'{cfg["radius_m"]*1e3:.1f} mm de raio em torno dele',
-                True)
 
     def _probe_plane(self, p_ref: np.ndarray, offsets: np.ndarray,
                      cfg: dict) -> tuple[str, list]:
@@ -5687,11 +5572,14 @@ class TactileExplorer(AttackMixin, Node):
             with self._params_lock:
                 m.setpoint_n = float(self._target_force_n)
         m.force_n = float(force_n)
-        # Penetração medida ao longo da NORMAL do plano: num plano inclinado
-        # a diferença de Z do mundo mistura a penetração com a mudança de
-        # altura legítima da grade.
-        _e1, _e2, n = self._matrix_plane_basis()
-        m.depth_mm = float(((origin - np.asarray(tcp, float)) @ n) * 1e3)
+        # Medido nos eixos do PLANO: num plano inclinado a diferença de Z do
+        # mundo mistura a penetração com a mudança de altura legítima da
+        # grade, e a de X e Y daria um erro de posição que não existiu.
+        e1, e2, n = self._matrix_plane_basis()
+        d_mm = (np.asarray(tcp, float) - origin) * 1e3
+        m.depth_mm = -float(d_mm @ n)
+        if hasattr(m, 'rel_x_mm'):      # touch_pack_msgs já recompilado
+            m.rel_x_mm, m.rel_y_mm = float(d_mm @ e1), float(d_mm @ e2)
         m.t_start_unix = float(t_start)
         m.t_end_unix = float(time.time())
         m.outcome = str(outcome)

@@ -129,7 +129,7 @@ ros2 launch touch_pack tactile_cell.launch.py control_mode:=mirror no_gui:=true
 | Argument | Default | Values |
 |---|---|---|
 | `end_effector` | `hand` | `hand` (COVVI hand control) · `touch_tool` (palpation TCP: FA7155 + tip F) |
-| `control_mode` | `sim_only` | `sim_only` · `mirror` · `real_from_sim` |
+| `control_mode` | `sim_only` | `sim_only` · `mirror` |
 | `robot_ip` | `192.168.5.2` | IP of the real CR10 controller |
 | `no_gui` | `false` | `true` = no Tkinter (uses `mirror_node` in MIRROR) |
 | `payload_kg` | `0.5` | Mass of the tool on the flange → `SetPayload`. **Weigh yours** — the default is the COVVI hand, the palpation stack is another number |
@@ -461,13 +461,20 @@ A **typed** message (it replaces the old JSON inside `std_msgs/String`):
 | `approach_speed_mms` | descent/retreat velocity |
 | `repeats` | number of cycles / touches (≥ 1); ignored in `MANUAL` and `MATRIX_MAP` |
 | `speed_factor_pct` | real arm SpeedFactor (%) |
-| `home_deg[6]` | arm home (degrees, joint1..joint6) |
+| `home_deg[6]` | arm home (degrees, joint1..joint6) — where the arm goes before and after the run. Missing or all zeros ⇒ run refused |
 | `hold_tol_n` · `hold_stable_s` · `hold_timeout_s` | HOLD settling (0 = default) |
-| `hold_dx_max_um` · `hold_df_max_n` | quasi-static micro-step ceilings (0 = default) |
+| `slide_slope_deg` · `slide_returns` | SLIDE: slope of the path (°) and back-and-forth passes per cycle |
+| `force_mod_shape` · `force_mod_hz` · `force_mod_min_n` · `force_mod_max_n` · `force_mod_cycles` | force wave during HOLD: `'SINE'` · `'COSINE'` · `'OFF'`; empty = the `force_mod_*` ROS parameters |
+| `step_start_n` · `step_size_n` · `step_max_n` · `step_dwell_s` | force staircase in `MANUAL` and `MATRIX_MAP` (`step_size_n` 0 = off) |
+| `probe_align` + `probe_align_points` · `_radius_mm` · `_force_n` · `_retract_mm` · `_tilt_max_deg` | attack angle measured before the run: `'ON'` · `'OFF'`; empty = the `probe_align_*` ROS parameters |
+| `probe_align_manual_tilt_deg` · `probe_align_manual_azimuth_deg` | with `probe_align: 'MANUAL'`, the angle typed by the operator (tilt 0–30°) |
+| `fine_approach_mm` · `fine_speed_mms` | not read by the explorer today |
 | `waypoints` | `geometry_msgs/Point[]` — **MATRIX_MAP** grid, in **metres**, **relative to the origin the robot discovers**; `z` is ignored. Empty in `MATRIX_MAP` ⇒ run refused |
 | `safe_z_mm` | transit height above the origin (0 = default 10 mm) |
 | `transit_speed_mms` | XY in-air transit velocity (0 = default) |
 | `grid_shape` | `'SQUARE'` · `'RECT'` · `'CUSTOM'` — label for the log/report |
+| `run_id` | name of the run folder (`<YYYYMMDD_HHMMSS>`). Empty = from `stamp`, or from the local time |
+| `stamp` | when it was sent. The topic is latched, so a start more than 10 s old, or from the future, is ignored. Zero = always accepted |
 
 ### `/palpation/status` — `touch_pack_msgs/PalpationStatus`
 `phase`, `cycle`, `cycles_total`, `target_depth_mm`, `target_force_n`, `force_net_n`, `speed_mms`, `paused`, `home_known` (current home has a learned contact ⇒ two-stage descent; the GUI mirrors it on the **Home conhecida** checkbox), plus the MATRIX_MAP stamp: `wp_index`, `wp_total`, `wp_x_mm`, `wp_y_mm`, `origin_valid`, `origin_x/y/z_m`.
@@ -482,6 +489,7 @@ Published by the explorer at the end of **each** indentation of `MATRIX_MAP`; th
 | `/palpation/pause` | `std_msgs/Bool` | pauses (holds position) / resumes |
 | `/palpation/freeze` | `std_msgs/Empty` | freezes in place (no retreat) |
 | `/palpation/set_force` | `std_msgs/Float32` | live setpoint update during the `MANUAL` infinite HOLD |
+| `/palpation/run_warning` | `std_msgs/String` | the logger, when a run ends with force samples missing; shown in the status bar |
 | `/palpation/forget_contact` | `std_msgs/Empty` | drops the learned contact for the current home (fired by unchecking **Home conhecida**); the next descent crawls from the start and re-learns |
 | `/load_cell/force` | `std_msgs/Float32` | control-axis force before tare (N, compression +) |
 | `/load_cell/force_net` | `std_msgs/Float32` | **tare-compensated** force (published by `ft_receiver`; consumed by the explorer/logger) |
@@ -495,22 +503,27 @@ Published by the explorer at the end of **each** indentation of `MATRIX_MAP`; th
 
 ## Triggering palpation from the terminal
 
+`home_deg` is where the arm goes before and after the run: use the home of **your** cell (the one taught in the GUI is in `~/.config/touch_pack/home_pose.json`). Without it the run is refused.
+
 ```bash
 # Touch mode — 3 touches at 2 N
 ros2 topic pub --once /palpation/start touch_pack_msgs/msg/PalpationStart \
   "{mode: 'TOUCH', force_n: 2.0, depth_mm: 30.0, repeats: 3,
+    home_deg: [0.0, 0.0, -90.0, 0.0, 90.0, 0.0],
     approach_speed_mms: 50.0, speed_factor_pct: 10.0}"
 
 # Slide mode — 50 mm along +Y at 10 mm/s
 ros2 topic pub --once /palpation/start touch_pack_msgs/msg/PalpationStart \
   "{mode: 'SLIDE', force_n: 2.0, depth_mm: 30.0, speed_mms: 10.0,
     slide_dist_mm: 50.0, slide_dir: '+Y', repeats: 1,
+    home_deg: [0.0, 0.0, -90.0, 0.0, 90.0, 0.0],
     approach_speed_mms: 50.0, speed_factor_pct: 10.0}"
 
 # Matrix mode — 2×2 grid with 5 mm pitch at 1.5 N (the origin is discovered
 # by the robot itself, so (0,0) is NOT in the list)
 ros2 topic pub --once /palpation/start touch_pack_msgs/msg/PalpationStart \
   "{mode: 'MATRIX_MAP', force_n: 1.5, depth_mm: 30.0,
+    home_deg: [0.0, 0.0, -90.0, 0.0, 90.0, 0.0],
     approach_speed_mms: 50.0, speed_factor_pct: 10.0,
     safe_z_mm: 10.0, transit_speed_mms: 20.0, grid_shape: 'SQUARE',
     waypoints: [{x: 0.005, y: 0.0}, {x: 0.005, y: 0.005}, {x: 0.0, y: 0.005}]}"
@@ -601,7 +614,8 @@ Real arm ↔ URDF convention: joint offsets are handled in `kinematics.py` (join
 
 ## MIRROR mode — mirroring the real robot
 
-In MIRROR, the commands published on `/cr10_group_controller/joint_trajectory` reach the real CR10:
+In MIRROR, the real CR10 follows the palpation and what this GUI sends. Anything else published on
+`/cr10_group_controller/joint_trajectory` moves the simulation only:
 
 - **Palpation running**: `ServoJ` at 33 Hz with the position from `/joint_states` (minimal latency for force control).
   Every target is first compared with the arm's **measured** pose: more than 5° apart
@@ -609,10 +623,14 @@ In MIRROR, the commands published on `/cr10_group_controller/joint_trajectory` r
 - **Alarm or collision**: the run stops and nothing is cleared or resumed on its own. The GUI locks as in an
   E-STOP; free the arm and press **RECONECTAR**. After a collision the lock is software-only, so the arm can
   finish backing off (`SetBackDistance`).
-- **Manual jog (IDLE)**: `MovJ` with an 80 ms debounce from the last published point.
+- **Manual control (IDLE)**: `MovJ`, 80 ms after the last point the GUI sent. It starts from where the real arm
+  is; with no reading of the arm it is refused.
+- **Stop, E-STOP, switching the mode, disconnecting or losing the arm**: everything that was moving it stops
+  (saved motion, 3D drag, IMU, camera). Losing it during a palpation ends the run: reconnecting
+  resumes nothing, and the next move is yours.
 - **Drag Teach**: polls the real arm at 33 Hz and publishes into Gazebo (mirrors the manual motion).
-- **No GUI** (`no_gui:=true`): `mirror_node` reproduces the core of that behavior. After an alarm, check the arm
-  and restart the launch.
+- **No GUI** (`no_gui:=true`): `mirror_node` mirrors the palpation only; outside a run the real arm stays still.
+  After an alarm, check the arm and restart the launch.
 
 The real arm's velocity is set by `SpeedFactor(%)` — synchronized with the GUI slider (forced to 10 % during palpation for safety).
 

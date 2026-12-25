@@ -32,10 +32,10 @@ def _com_j1(graus):
 
 
 class _CR10:
-    """O feedback do braço real."""
+    """O feedback do braço real, e os movimentos que chegam a ele."""
 
     def __init__(self, q_deg):
-        self.paradas = 0
+        self.paradas, self.movj = 0, []
         self.em(q_deg)
 
     def em(self, q_deg):
@@ -46,6 +46,14 @@ class _CR10:
 
     def stop_motion(self):
         self.paradas += 1
+
+    def _send_dash(self, _cmd):
+        return '0,{},;'
+
+    def mov_j_joint_deg(self, q_deg):
+        self.movj.append(q_deg)
+
+    mov_l_joint_deg = mov_j_joint_deg
 
 
 class _Tela:
@@ -137,6 +145,25 @@ def test_jog_depois_de_um_movimento_que_nao_saiu_dos_sliders(tela):
         tela.braco_em(_com_j1(j1))
     tela.g._cart_jog(2, +1.0)
     assert tela.alvos[-1][0] == pytest.approx(60.0, abs=0.5)
+
+
+def test_jog_logo_depois_de_ligar_o_espelho_parte_do_cr10(tela):
+    """O simulador em 90° e o CR10 em 60°: sem trazer os sliders, 1 mm de jog
+    clicado antes do próximo tick girava o J1 do braço real em 30°."""
+    tela.g._save_robot_config = lambda: None
+    tela.g._real_driver, tela.g._robot_connected = _CR10(_com_j1(60.0)), True
+    tela.g._set_robot_mode('MIRROR')
+    tela.g._cart_jog(2, +1.0)
+    d = _tcp_mm(tela.alvos[-1]) - _tcp_mm(_com_j1(60.0))
+    assert d == pytest.approx([0, 0, 1.0], abs=0.02)
+
+
+def test_sem_leitura_do_braco_o_jog_e_recusado(tela):
+    tela.conecta(A)
+    tela.g._real_driver._pose_medida = None
+    tela.g._cart_jog(2, +1.0)
+    assert tela.alvos == []
+    assert 'no reading' in tela.g.status[-1]
 
 
 def test_cliques_seguidos_de_jog_se_somam(tela):
@@ -267,7 +294,7 @@ def test_stop_cala_quem_manda_pontos_sem_parar(tela):
     g = tela.g
     tela.conecta(A)
     movj = []
-    g._imu_tracking = True
+    g._imu_tracking = g._imu_mirror_on = True
     g._imu_stop_tracking = lambda _msg: setattr(g, '_imu_tracking', False)
     g._manip_active = g._manip_mirror_on = True
     g._manip_release_after = None
@@ -275,18 +302,17 @@ def test_stop_cala_quem_manda_pontos_sem_parar(tela):
         abort_drag=lambda: g._manip_on_drag_change(False))
     g._set_sliders(_com_j1(95.0))
     g._cam_mirror_var = tk.BooleanVar(g.root, value=True)
-    g._mirror_following = False
-    g._mirror_movj_debounced = movj.append
     g._publish_arm_q(np.radians(_com_j1(95.0)), 0.1)
+    assert g._mirror_timer is not None, 'o arrasto não chegaria ao CR10'
+    g._mirror_movj_debounced = movj.append
     g._on_stop_palpation()
+    assert g._mirror_timer is None, 'o MovJ do arrasto sairia depois do Stop'
     assert g._real_driver.paradas == 1
     assert not g._imu_tracking and not g._cam_mirror_var.get()
     tela.passa()
     assert tela.sliders == pytest.approx(A, abs=1e-3), 'alvo abandonado'
-    g._cb_arm_trajectory(g._arm_pub.msgs[-1])       # o eco chega depois
     assert not movj, 'o braço andaria depois do Stop'
-    tela.passa(0.5)
-    g._cb_arm_trajectory(g._arm_pub.msgs[-1])
+    g._cart_jog(2, +1.0)
     assert movj, 'o jog seguinte não chegaria ao braço'
 
 
