@@ -27,24 +27,6 @@ cra_description/
 
 ---
 
-## How to obtain it
-
-```bash
-cd ~/cr10twin/src
-git clone https://github.com/Dobot-Arm/DOBOT_6Axis_ROS2_V4.git
-
-# Keep only cra_description
-cd DOBOT_6Axis_ROS2_V4
-find . -mindepth 1 -maxdepth 1 ! -name 'cra_description' -exec rm -rf {} +
-
-# Or move it straight into src/ and delete the clone
-cd ~/cr10twin/src
-mv DOBOT_6Axis_ROS2_V4/cra_description ./cra_description
-rm -rf DOBOT_6Axis_ROS2_V4
-```
-
----
-
 ## Use in the project
 
 `cr10_robot.xacro` is processed at launch time by the `grasp_ml_pack` and `touch_pack` packages:
@@ -56,7 +38,22 @@ xacro.process_doc(doc)
 cr10_urdf = doc.toxml()
 ```
 
-The resulting URDF gets the end effector (COVVI hand or touch_tool) injected into it and is published to `robot_state_publisher`. No modifications are made to the package's original files.
+The resulting URDF gets the end effector (COVVI hand or touch_tool) injected into it and is published to `robot_state_publisher`. The launch files do not write to this package.
+
+### Differences from the official file
+
+Do not replace `cr10_robot.xacro` with the one from the Dobot repository. With the
+official `joint1` axis, the simulation and the real arm turn the base in opposite
+directions.
+
+| | Here | Official file |
+|---|---|---|
+| `joint1` axis | `0 0 -1` | `0 0 1` |
+| `joint3` limit | ±2.7925 rad (±160°, the CR10 limit) | ±2.861 rad |
+| Start pose in `ros2_control` | `[-45, 30, -120, 0, 90, 0]`° | all zeros |
+| `min`/`max` in `ros2_control` | removed | ±1 rad placeholders |
+| `selfCollide` | off | on |
+| Blue rings and joint caps | added, visual only | none |
 
 ---
 
@@ -71,4 +68,4 @@ The resulting URDF gets the end effector (COVVI hand or touch_tool) injected int
 | joint5 | `(0, -0.125, 0)` | `(π/2, 0, 0)` |
 | joint6 | `(0, 0.1084, 0)` | `(-π/2, 0, 0)` |
 
-The joint sign convention in the URDF is identical to the Dobot TCP/IP V4 firmware — offset `_URDF_DOBOT_OFFSET = np.zeros(6)` in `kinematics.py`.
+**Joint 1 has the opposite sign to the Dobot TCP/IP V4 firmware.** Joints 2–6 match, and no joint has an offset. Convert with `urdf_to_dobot()` and `dobot_to_urdf()` from `touch_pack/kinematics.py`.

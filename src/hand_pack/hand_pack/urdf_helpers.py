@@ -269,7 +269,8 @@ def inject_visual_skin_layer(urdf_body: str,
     return link_re.sub(_patch_link, urdf_body)
 
 
-# Transmissão de força pelos dedos subatuados (preensão por física)
+# Transmissão de força pelos dedos subatuados (preensão por física) — SEM USO:
+# nenhum launch chama estas funções.
 #
 # Gazebo Classic + `<mimic>` (seja pela tag nativa do gazebo_ros2_control,
 # seja pelo plugin sem `<hasPID>`) impõe a junta mimic por SetPosition —
@@ -279,6 +280,9 @@ def inject_visual_skin_layer(urdf_body: str,
 # (`libgazebo_mimic_joint_plugin.so`, presente no `.urdf.bak`) com
 # `<hasPID>` nas juntas do caminho de contato: aí a mimic é seguida por um
 # PID que aplica força até `<maxEffort>`, transmitindo a preensão.
+#
+# Com passo de 4 ms só é estável com p=3, d=0 e, nas juntas mimic, damping
+# ≤ 0.01 e friction 0: com damping 30 ou d=0.2 o modelo inteiro diverge.
 #
 # `.so` ausente do GAZEBO_PLUGIN_PATH → Gazebo loga o erro e segue (a mão
 # some de força mas não quebra). Ver src/grasp_ml_pack/doc/covvi_control.md.
@@ -291,9 +295,9 @@ _MIMIC_FORCE_JOINT_RE = re.compile(
 
 def inject_mimic_joint_plugins(urdf_body: str, *,
                                max_effort: float = 1.0,
-                               p: float = 40.0,
+                               p: float = 3.0,
                                i: float = 0.0,
-                               d: float = 0.2) -> str:
+                               d: float = 0.0) -> str:
     """Emite um <plugin libgazebo_mimic_joint_plugin.so> por junta <mimic>.
 
     Para cada ``<joint name="X" type="revolute"> ... <mimic joint="D"

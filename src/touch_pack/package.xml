@@ -48,12 +48,8 @@
        junta da célula) + libgazebo_ros_state.so (research_lab.world). -->
   <exec_depend>gazebo_plugins</exec_depend>
   <exec_depend>gazebo_ros</exec_depend>
-  <!-- libgazebo_mimic_joint_plugin.so: transmite força pelas juntas mimic
-       da mão COVVI (end_effector:=hand) — sem ele a preensão não segura o
-       objeto por atrito. Fornecido pelo pacote gazebo_mimic_plugin deste
-       mesmo workspace (reescrita ROS-free do roboticsgroup, porque o
-       upstream é catkin/ROS 1). Ver src/grasp_ml_pack/doc/covvi_control.md. -->
-  <exec_depend>gazebo_mimic_plugin</exec_depend>
+  <!-- URDF do CR10, lido pelo launch. -->
+  <exec_depend>cra_description</exec_depend>
   <!-- Viewport 3D da GUI. Sem PIL a aba cai para o desenho em esqueleto;
        sem VTK ela usa o rasterizador em software, que precisa decimar as
        malhas. Com os dois, a aba mostra a malha EXATA do URDF via GPU. -->

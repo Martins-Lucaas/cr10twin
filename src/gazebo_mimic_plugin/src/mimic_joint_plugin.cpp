@@ -74,9 +74,9 @@ public:
     if (this->has_pid_)
     {
       sdf::ElementPtr p = _sdf->GetElement("hasPID");
-      const double kp = p->Get<double>("p", 40.0).first;
+      const double kp = p->Get<double>("p", 3.0).first;
       const double ki = p->Get<double>("i", 0.0).first;
-      const double kd = p->Get<double>("d", 0.2).first;
+      const double kd = p->Get<double>("d", 0.0).first;
       // imax/imin = teto do termo integral; cmdMax/cmdMin = saturacao da saida.
       this->pid_ = common::PID(kp, ki, kd,
                                this->max_effort_, -this->max_effort_,

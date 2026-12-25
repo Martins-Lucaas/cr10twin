@@ -254,19 +254,15 @@ def _build_hand_suffix(cr10_urdf: str, hand_pack_share: str, arm_gz: str,
     hand_body = _fix_virtual_link_inertia(hand_body)
     hand_body = clamp_hand_joint_limits(hand_body)
     hand_body = _stabilize_hand_joints(hand_body)
-    # As 26 juntas mimic FICAM no <ros2_control>. A tentativa de tirá-las de
-    # lá e entregá-las ao libgazebo_mimic_joint_plugin.so (preensão por
-    # física) desestabiliza o modelo inteiro: os elos mimic são virtuais
-    # (mass 1e-3 / inertia 1e-9, ver _fix_virtual_link_inertia), e sem o
-    # ros2_control segurando-os nada os prende — o ODE diverge e o robô
-    # reaparece em 0 0 0, dentro do chão. Medido no Gazebo, com o modelo
-    # correto em 0.30/0/0.75 na pausa e em 0 0 0 assim que a física roda.
-    # Não adianta contornar: falha igual com inércia 1e-6 e 1e-5, com o
-    # damping antigo (30/10) e com hasPID nas 26 (não só nas 10 de contato).
-    # Para preensão por atrito, o caminho é dar inércia/massa REAIS às
-    # falanges antes de tirá-las do ros2_control — ver
-    # strip_mimic_joints_from_ros2_control() e inject_mimic_joint_plugins()
-    # em hand_pack/urdf_helpers.py, que seguem no pacote, sem uso.
+    # As 26 juntas mimic FICAM no <ros2_control>. Entregá-las ao
+    # libgazebo_mimic_joint_plugin.so (preensão por física) com o damping
+    # 30/10 daqui e os ganhos da época (p=40, d=0.2) faz o modelo divergir, e
+    # o robô reaparece em 0 0 0, dentro do chão. A causa não é a inércia dos
+    # elos virtuais (o Gazebo funde cada falange real no elo mimic dela): com
+    # passo de 4 ms, amortecimento e ganho D explícitos são instáveis em
+    # falanges tão leves. Estável, medido: p=3, d=0, damping ≤ 0.01 e friction
+    # 0; a pega assim não foi testada. As funções seguem em
+    # hand_pack/urdf_helpers.py, sem uso.
     hand_body = _inject_hand_initial_values(hand_body)
     # Remove <gazebo reference="..."> estáticos com propriedades de física (mu1,
     # kd, etc.) para evitar "multiple inconsistent" do parser_urdf ao reduzir

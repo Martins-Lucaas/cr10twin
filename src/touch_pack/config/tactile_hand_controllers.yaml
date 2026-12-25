@@ -1,3 +1,7 @@
+# SEM USO: o launch carrega hand_pack/config/cr10_covvi_controllers.yaml, com as
+# 32 juntas da mão, e funciona. Com este aqui as falanges ficam paradas: o
+# gazebo_ros2_control 0.4.10 não aplica o <mimic>, ao contrário do que segue.
+#
 # Controllers da célula tátil com end_effector:=hand.
 #
 # Difere do hand_pack/config/cr10_covvi_controllers.yaml em UMA coisa: o

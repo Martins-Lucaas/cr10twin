@@ -59,4 +59,7 @@ jobs:
           source install/setup.bash
           python3 -m pytest -q \
             src/touch_pack/test/test_hand_camera_teleop.py \
-            src/touch_pack/test/test_kinematics.py
+            src/touch_pack/test/test_kinematics.py \
+            src/touch_pack/test/test_sim_wrist_rigidity.py
+          # À parte: outro test_kinematics.py no mesmo pytest dá conflito de nome.
+          python3 -m pytest -q src/rehab_pack/test/test_kinematics.py
