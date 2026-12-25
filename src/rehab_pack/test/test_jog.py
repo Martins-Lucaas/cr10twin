@@ -25,6 +25,16 @@ def test_limites_de_software_sao_mais_estreitos_que_os_do_urdf():
     assert JOINT_LIMITS_DEG[2] == (-160.0, 160.0)         # J3 = limite de hardware
 
 
+def test_j3_do_urdf_e_o_limite_do_cr10():
+    """O URDF deixava J3 ir a ±163,9°, além do batente do braço."""
+    import pathlib
+    import re
+    x = (pathlib.Path(__file__).resolve().parents[2] / 'cra_description/urdf/cr10_robot.xacro').read_text()
+    j3 = x[x.index('<joint name="joint3"'):]
+    lo, hi = re.search(r'<limit lower="(\S+)" upper="(\S+)"', j3).groups()
+    assert math.degrees(float(hi)) == pytest.approx(160.0, abs=0.01) and float(lo) == -float(hi)
+
+
 def test_movimento_valido():
     goal = HOME.copy(); goal[0] += math.radians(30)
     ok, motivo, dur = plan_jog(HOME, goal, alto)

@@ -21,6 +21,7 @@ class FakeBridge:
         self.calls, self.events = [], []
         self.targets = []
         self.gotos = []
+        self.alive = 0
 
     def age(self, key): return float('inf')
     def service_ready(self, name): return False
@@ -32,6 +33,7 @@ class FakeBridge:
     def set_params(self, node, values): self.calls.append((node, values))
     def publish_target(self, xy, z): self.targets.append(xy)
     def publish_reference(self, xy, z): pass
+    def publish_alive(self): self.alive += 1
     def publish_event(self, text): self.events.append(text)
     def publish_goto(self, q, pct): self.gotos.append(list(q) + [pct])
     def publish_meta(self, meta): self.calls.append(('meta', meta))
@@ -123,6 +125,43 @@ def test_espaco_para_dentro_de_campo_de_texto_se_o_braco_se_move(app):
     assert C.S_ESTOP in br.calls
 
 
+def test_espaco_para_com_uma_lista_aberta(app):
+    """Com a lista de uma caixa de seleção aberta, focus_get() levanta KeyError
+    ('popdown') e o PARAR se perdia."""
+    a, br = app
+    a.nb.select(2); a.root.update()
+    fila = [a.nb.nametowidget(a.nb.select())]
+    while fila[0].winfo_class() != 'TCombobox':
+        fila += fila.pop(0).winfo_children()
+    cb = fila[0]                                   # a lista "Tarefa"
+    a.moving = True
+    a.root.tk.call('ttk::combobox::Post', cb)
+    a.root.update()
+    lista = a.root.tk.call('ttk::combobox::PopdownWindow', cb) + '.f.l'
+    a.root.tk.call('focus', '-force', lista); a.root.update()
+    with pytest.raises(KeyError):
+        a.root.focus_get()
+    a.root.tk.call('event', 'generate', lista, '<KeyPress-space>'); a.root.update()
+    assert C.S_ESTOP in br.calls
+    a.root.tk.call('ttk::combobox::Unpost', cb)
+
+
+def test_fechar_a_tela_para_ate_um_posicionamento(app):
+    a, br = app
+    _braco_no_ar(br, estado='POSICIONANDO')
+    a._poll(); a._refresh_ui()
+    a.close()
+    assert C.S_ESTOP in br.calls
+
+
+def test_painel_avisa_que_esta_vivo_e_travado_se_cala(app, monkeypatch):
+    a, br = app
+    n0 = br.alive
+    for _ in range(6):
+        a._poll()
+    assert br.alive - n0 == 2                      # 1 a cada 3 voltas: 10 Hz
+
+
 def test_parar_sem_resposta_avisa(app):
     a, br = app
     a.estop(); a._estop_wait -= 1.0; a._poll()
@@ -134,6 +173,44 @@ def test_tarefa_recusa_parametro_fora_da_faixa(app):
     br.ticks.append(tick(0.0)); a._poll()
     a.var_task.set('alcance'); a.tv['duracao'].set(0); a.task_start()
     assert a.task is None
+
+
+def _no_ponto(br, dy=0.0):
+    """ATIVO, com a referência em (0,55; 0) e o braço a `dy` dela."""
+    br.last['params'] = {'force_source': 'sim', 'max_excursion_m': 0.15}
+    d = dict(zip(C.TICK_FIELDS, tick(0.0, y=dy)))
+    d.update(rx_m=0.55, ry_m=0.0, rz_m=0.25)
+    br.ticks.append([d[k] for k in C.TICK_FIELDS])
+
+
+def test_tarefa_que_nao_cabe_na_excursao_e_recusada(app):
+    """Com os 20 cm de fábrica e excursão de 15, a reta parava em 75 % e o erro
+    era gravado como falha do voluntário."""
+    a, br = app
+    _no_ponto(br); a._poll()
+    for nome in ('centro_fora', 'tunel_reta', 'tunel_circulo', 'tunel_oito', 'alcance'):
+        a.var_task.set(nome); a.task_start()
+        assert a.task_name == nome, a.status.cget('text')    # os valores iniciais cabem
+        a.task_stop()
+    a.task, n0 = None, len(br.events)
+    a.var_task.set('tunel_reta'); a.tv['tamanho'].set(20.0); a.task_start()
+    assert a.task is None and len(br.events) == n0
+    assert '20 cm' in a.status.cget('text') and '15 cm' in a.status.cget('text')
+    a.var_assist.set(True); a.task_start()                   # a referência vai junto
+    assert a.task_name == 'tunel_reta'
+    a.task_stop(); a.task = None; a.var_assist.set(False)
+    a.tv['tamanho'].set(14.0); _no_ponto(br, dy=0.03); a._poll(); a.task_start()
+    assert a.task is None                                    # partiu 3 cm fora do centro
+
+
+def test_registrador_que_cai_nao_segue_gravando_na_tela(app):
+    a, br = app
+    br.service_ready = lambda n: True
+    br.results.append((C.S_SESSION_START, True, '/x')); a._poll(); a._refresh_ui()
+    assert 'gravando em' in a.lbl_session.cget('text')
+    br.service_ready = lambda n: False
+    a._refresh_ui()
+    assert 'NÃO está gravando' in a.lbl_session.cget('text') and not a.session_open
 
 
 def test_sessao_exige_id_valido(app):

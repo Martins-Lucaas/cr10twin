@@ -94,7 +94,8 @@ ros2 launch rehab_pack joystick_cell.launch.py control_mode:=mirror force_source
   mesmos argumentos (`ft_port`, `ft_mode` = polled, `ft_baud` = 1 Mbps,
   `ft_autozero`, `ft_filter`; aqui ambos nascem `false`: o auto-zero come força fraca
   sustentada e o One-Euro atrasa a malha ~80 ms). Ele é o único dono da porta serial e publica
-  `/ft_sensor/wrench`; o `rehab_force_source` o tara e o leva ao frame do mundo.
+  `/ft_sensor/wrench`; o `rehab_force_source` o tara e publica em `load_cell_link`, e o
+  nó de admitância o leva ao frame do mundo.
 - **Robô:** o `rehab_mirror` sobe sempre; no cabeçalho do painel: IP, Conectar e modo
   SIM_ONLY/MIRROR, como no touch_pack. `control_mode:=mirror` já conecta ao subir. Ele usa o
   `CR10RealDriver` do `touch_pack` (TCP 29999, feedback 30004). O IP vem de
@@ -116,7 +117,9 @@ O padrão é `control_mode:=sim_only`: nada move o robô real sem pedir.
 falha, a tela recusa e o nó não habilita (e aborta). Exceção: `robot_ip:=sim`. Habilitar exige força recente e ≤ 3 N; pico de
 UMA amostra acima do limite aborta; célula muda em MIRROR aborta (não retoma sozinha);
 dois nós publicando `/rehab/ft/wrench` recusam; tara só em PARADO/ABORTADO, obrigatória
-com a célula real e refeita se ela girar mais de 5°. Torque no centro da empunhadura
+com a célula real e refeita se ela girar mais de 5°; uma tara que mudaria o zero em mais de
+2 N é recusada (mão apoiada no mastro). Painel que fecha ou trava por 1 s com o braço em
+movimento aborta. Torque no centro da empunhadura
 acima de 2 N·m aborta (`abort_torque_nm`, PROVISÓRIO: sem norma). Em ATIVO a célula
 fica ≥ 5 cm e cotovelo/punho ≥ 10 cm sobre a mesa (senão `LIMITE`); coxas e cadeira
 NÃO são conferidas. Ordem com paciente: braço apoiado (tipoia/apoio), mastro solto,

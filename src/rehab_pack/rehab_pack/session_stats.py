@@ -82,21 +82,26 @@ def ler_eventos(caminho):
         return [(float(l[0]), l[1], l[2] if len(l) > 2 else '') for l in rd if l]
 
 
-def _tempo_fora_tunel(eventos, t_ini, t_fim):
-    """Soma dos intervalos TUNNEL_EXIT -> TUNNEL_ENTER (ou fim). None sem eventos de túnel."""
-    if not any(e[1] in ('TUNNEL_EXIT', 'TUNNEL_ENTER') for e in eventos):
-        return None
-    fora = 0.0
-    saiu = None
-    for t, tipo, _ in eventos:
+def _pct_no_tunel(eventos, t_ini, t_fim):
+    """% do tempo dentro do túnel, tarefa por tarefa: o intervalo entre elas não
+    conta, nem a saída que ficou aberta numa interrompida. None sem túnel."""
+    if not any(e[1] == 'TASK_START' for e in eventos):       # a sessão é a tarefa
+        if not any(e[1] in ('TUNNEL_EXIT', 'TUNNEL_ENTER') for e in eventos):
+            return None
+        eventos = [(t_ini, 'TASK_START', 'tarefa=tunel_'), *eventos]
+    fora = total = 0.0
+    ini = saiu = None
+    for t, tipo, detalhe in [*eventos, (t_fim, 'TASK_END', '')]:
         if tipo == 'TUNNEL_EXIT' and saiu is None:
             saiu = t
-        elif tipo == 'TUNNEL_ENTER' and saiu is not None:
+        elif tipo in ('TUNNEL_ENTER', 'TASK_END') and saiu is not None and ini is not None:
             fora += t - saiu
             saiu = None
-    if saiu is not None:
-        fora += max(0.0, t_fim - saiu)
-    return min(fora, t_fim - t_ini)
+        if tipo == 'TASK_START':
+            ini, saiu = (t if 'tarefa=tunel_' in detalhe else None), None
+        elif tipo == 'TASK_END' and ini is not None:
+            total, ini = total + t - ini, None
+    return 100.0 * (1.0 - fora / total) if total > 0 else None
 
 
 def resumir(amostras, eventos):
@@ -137,12 +142,7 @@ def resumir(amostras, eventos):
         totais['f_media_n'] = sum(fn) / n
         totais['f_pico_n'] = max(fn)
         if n > 1:
-            # só o tempo de tarefa conta, não a sessão inteira
-            ini = next((e[0] for e in eventos if e[1] == 'TASK_START'), t[0])
-            fim = next((e[0] for e in reversed(eventos) if e[1] == 'TASK_END'), t[-1])
-            fora = _tempo_fora_tunel(eventos, ini, fim)
-            if fora is not None and fim > ini:
-                totais['pct_tempo_no_tunel'] = 100.0 * (1.0 - fora / (fim - ini))
+            totais['pct_tempo_no_tunel'] = _pct_no_tunel(eventos, t[0], t[-1])
     return {'alcances': alcances, 'totais': totais}
 
 

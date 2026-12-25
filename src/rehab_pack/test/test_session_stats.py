@@ -71,6 +71,31 @@ def test_resumo_alcance_totais_e_tunel():
     assert math.isclose(tot['pct_tempo_no_tunel'], 100 * (1 - 0.3 / t[-1]), rel_tol=1e-9)
 
 
+def _pct(ev, T=30.0):
+    n = int(T / 0.1) + 1
+    t = [0.1 * i for i in range(n)]
+    return resumir(_amostras(t, [0.0] * n, [0.0] * n), ev)['totais']['pct_tempo_no_tunel']
+
+
+def test_tunel_conta_tarefa_por_tarefa():
+    """1 s fora em 19 s de tarefa dava 16 %: a saída da tarefa interrompida
+    seguia contando, e o intervalo entre as duas entrava na conta."""
+    ev = [(0.0, 'TASK_START', 'tarefa=tunel_reta;largura=0.04'), (8.0, 'TUNNEL_EXIT', ''),
+          (9.0, 'TASK_END', 'motivo=interrompida'),
+          (12.0, 'TASK_START', 'tarefa=centro_fora;n=8'), (15.0, 'TASK_END', ''),
+          (20.0, 'TASK_START', 'tarefa=tunel_reta;largura=0.04'),
+          (30.0, 'TASK_END', 'motivo=concluida')]
+    assert math.isclose(_pct(ev), 100 * (1 - 1 / 19))
+
+
+def test_tunel_sem_nenhuma_saida_e_100_e_outra_tarefa_e_none():
+    assert _pct([(1.0, 'TASK_START', 'tarefa=tunel_oito'), (9.0, 'TASK_END', '')]) == 100.0
+    assert _pct([(1.0, 'TASK_START', 'tarefa=alcance'), (9.0, 'TASK_END', '')]) is None
+    # sessão encerrada no meio da tarefa, com o cursor fora
+    assert math.isclose(_pct([(10.0, 'TASK_START', 'tarefa=tunel_oito'),
+                              (25.0, 'TUNNEL_EXIT', '')]), 75.0)
+
+
 def test_sem_tunel_none_e_erro_contado():
     t, x, vx = _reta()
     r = resumir(_amostras(t, x, vx), [(0.0, 'TARGET_ON', ''), (0.5, 'TARGET_MISS', '')])

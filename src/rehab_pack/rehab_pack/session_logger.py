@@ -111,13 +111,17 @@ class SessionWriter:
                'events.csv': EVENTS_COLUMNS}
         if self.emg_canais > 0:
             cab['emg.csv'] = ('t_s',) + tuple(f'emg_{i}_mv' for i in range(1, self.emg_canais + 1))
-        for nome, colunas in cab.items():
-            f = open(os.path.join(pasta, nome), 'w', newline='', encoding='utf-8')
-            w = csv.writer(f)
-            w.writerow(colunas)
-            self._arqs[nome], self._wr[nome] = f, w
-        self.meta['arquivos'] = list(cab) + ['meta.json', 'summary.json']
-        self._gravar_meta()   # já deixa um meta válido ('interrompida') caso o processo morra
+        try:
+            for nome, colunas in cab.items():
+                f = open(os.path.join(pasta, nome), 'w', newline='', encoding='utf-8')
+                w = csv.writer(f)
+                w.writerow(colunas)
+                self._arqs[nome], self._wr[nome] = f, w
+            self.meta['arquivos'] = list(cab) + ['meta.json', 'summary.json']
+            self._gravar_meta()   # já deixa um meta válido ('interrompida') caso o processo morra
+        except OSError:           # disco cheio: não deixa uma sessão "aberta" sem arquivos
+            self.fechar('interrompida')
+            raise
         return pasta
 
     def escrever_tick(self, tick, alvo=None, q=None, q_real=None):
@@ -165,7 +169,10 @@ class SessionWriter:
         if not self.aberta:
             raise RuntimeError('nenhuma sessão aberta')
         for f in self._arqs.values():
-            f.close()
+            try:
+                f.close()
+            except OSError:     # disco cheio: fica o que já foi gravado
+                pass
         try:
             resumo = resumir_arquivos(os.path.join(self.pasta, 'samples.csv'),
                                       os.path.join(self.pasta, 'events.csv'))
@@ -174,11 +181,14 @@ class SessionWriter:
         resumo['session_id'] = self.meta['session_id']
         resumo['status'] = status
         resumo['pasta'] = self.pasta
-        with open(os.path.join(self.pasta, 'summary.json'), 'w', encoding='utf-8') as f:
-            json.dump(resumo, f, ensure_ascii=False, indent=2)
         self.meta['status'] = status
         self.meta['fim_iso'] = datetime.datetime.now().isoformat(timespec='seconds')
-        self._gravar_meta()
+        try:
+            with open(os.path.join(self.pasta, 'summary.json'), 'w', encoding='utf-8') as f:
+                json.dump(resumo, f, ensure_ascii=False, indent=2)
+            self._gravar_meta()
+        except OSError as e:
+            resumo['erro'] = str(e)
         self._arqs, self._wr, self.pasta = {}, {}, None
         return resumo
 
@@ -213,22 +223,33 @@ def main(args=None):
             self.q = None
             self.alvo = None
             self.ultimo_estado = None
-            self.create_subscription(Float64MultiArray, T_TICK, self._tick, 50)
-            self.create_subscription(WrenchStamped, T_FT, self._wrench, 200)
-            self.create_subscription(String, T_EVENT, self._evento, 50)
+            self.create_subscription(Float64MultiArray, T_TICK, self._grava(self._tick), 50)
+            self.create_subscription(WrenchStamped, T_FT, self._grava(self._wrench), 200)
+            self.create_subscription(String, T_EVENT, self._grava(self._evento), 50)
             self.create_subscription(String, T_SESSION_META, self._meta, latch)
-            self.create_subscription(String, T_PARAMS, self._params, latch)
+            self.create_subscription(String, T_PARAMS, self._grava(self._params), latch)
             self.create_subscription(PointStamped, T_TARGET, self._alvo, 10)
             self.create_subscription(JointState, T_JOINT_STATES, self._js, 20)
-            self.create_subscription(Float32MultiArray, T_EMG, self._emg, 50)
+            self.create_subscription(Float32MultiArray, T_EMG, self._grava(self._emg), 50)
             self.pub_resumo = self.create_publisher(String, T_SESSION_SUMMARY, latch)
             self.real, self.real_t = {}, 0.0
             self._sim_last, self._wall_last = 0.0, time.monotonic()
             self.create_subscription(String, T_REAL_STATUS, self._real, 5)
             self.create_service(Trigger, S_SESSION_START, self._srv_start)
             self.create_service(Trigger, S_SESSION_STOP, self._srv_stop)
-            self.create_timer(FLUSH_S, lambda: self.w.aberta and self.w.flush())
+            self.create_timer(FLUSH_S, self._grava(lambda: self.w.aberta and self.w.flush()))
             self.get_logger().info(f'rehab_logger pronto; pasta base: {self.w.base_dir}')
+
+        def _grava(self, fn):
+            """Disco cheio não derruba o nó: fecha a sessão, e a tela avisa."""
+            def cb(*a):
+                try:
+                    fn(*a)
+                except OSError as e:
+                    self.get_logger().error(f'não deu para gravar ({e})')
+                    if self.w.aberta:
+                        self._fechar('interrompida')
+            return cb
 
         def _agora(self):
             # o /clock sai a ~10 Hz: interpola como o nó de admitância (mesmo t_s)

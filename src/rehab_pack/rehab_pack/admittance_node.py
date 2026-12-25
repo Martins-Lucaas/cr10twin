@@ -19,7 +19,7 @@ from rclpy.clock import Clock, ClockType
 from rclpy.node import Node
 from rclpy.qos import (DurabilityPolicy, QoSProfile, ReliabilityPolicy)
 from sensor_msgs.msg import JointState
-from std_msgs.msg import Float64, Float64MultiArray, String
+from std_msgs.msg import Empty, Float64, Float64MultiArray, String
 from std_srvs.srv import SetBool, Trigger
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 from builtin_interfaces.msg import Duration
@@ -27,13 +27,13 @@ from builtin_interfaces.msg import Duration
 from .admittance import (AdmittanceAbort, AdmittanceController,
                          arm_stiffness_limit)
 from .constants import (ARM_JOINTS, ARM_STIFFNESS_MIN_N_M, DT_S,
-                        ENABLE_MAX_N, LINK_CLEARANCE_M, MIN_CELL_Z, SIM_LAG_MAX_RAD,
+                        ENABLE_MAX_N, GUI_STALE_S, LINK_CLEARANCE_M, MIN_CELL_Z, SIM_LAG_MAX_RAD,
                         TABLE_HALF_XY, TARE_MAX_TILT_RAD,
                         TORQUE_ABORT_LIMIT_NM, T_TARED, FORCE_ABORT_LIMIT_N, FORCE_STALE_S, SIM_ROBOT_IP,
                         HOME_Q_RAD, JOG_SPEED_DEFAULT_PCT, JOG_SPEED_MIN_PCT,
                         MIN_TCP_Z, S_ENABLE, S_ESTOP, S_HOME,
                         S_RESET, STATES, T_ARM_CMD, T_FT, T_JOG_GOTO, T_JOG_RESULT,
-                        T_JOINT_STATES, T_REAL_STATUS, JOG_MARGIN_S,
+                        T_GUI_ALIVE, T_JOINT_STATES, T_REAL_STATUS, JOG_MARGIN_S,
                         T_PARAMS, T_REFERENCE, T_STATE, T_TCP_POSE, T_TICK,
                         home_q)
 from .kinematics import Chain, _log
@@ -43,6 +43,7 @@ from .urdf_builder import build_robot_urdf
 
 IK_RESIDUAL_M = 0.005     # acima disto: LIMITE
 MAX_DQ_TICK = 0.05        # rad por tick por junta; acima: LIMITE
+HOLD_S = 0.3              # trajetória que segura o braço onde ele está
 P, A, S_, L, AB, J = STATES  # PARADO ATIVO SEM_FORCA LIMITE ABORTADO POSICIONANDO
 
 # parâmetros ROS = campos do JSON; valor = padrão
@@ -120,6 +121,7 @@ class AdmittanceNode(Node):
         self.require_real = bool(self.get_parameter('require_real').value)
         self.real, self.real_t = None, 0.0
         self.jog_goal, self.jog_end = None, 0.0
+        self.gui_t = None            # último sinal do painel; None = sem painel
 
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL,
                              reliability=ReliabilityPolicy.RELIABLE)
@@ -135,6 +137,7 @@ class AdmittanceNode(Node):
         self.create_subscription(Float64, T_TARED, self._on_tared, latched)
         self.create_subscription(String, T_REAL_STATUS, self._on_real, 5)
         self.create_subscription(Float64MultiArray, T_JOG_GOTO, self._on_goto, 5)
+        self.create_subscription(Empty, T_GUI_ALIVE, self._on_gui, 1)
         self.create_service(SetBool, S_ENABLE, self._srv_enable)
         self.create_service(Trigger, S_ESTOP, self._srv_estop)
         self.create_service(Trigger, S_RESET, self._srv_reset)
@@ -193,8 +196,16 @@ class AdmittanceNode(Node):
     def _set_state(self, s):
         prev, self.state = self.state, s
         if s == AB and prev == J and self.q is not None:
-            self._send(self.q, 0.3)   # cancela a trajetória do JTC em curso
+            self._send(self.q, HOLD_S)   # cancela a trajetória do JTC em curso
+        if prev in (P, AB) and self._gui_mudo():
+            self.gui_t = None            # painel já fechado: movido por linha de comando
         self.pub_state.publish(String(data=s))
+
+    def _on_gui(self, _msg):
+        self.gui_t = time.monotonic()
+
+    def _gui_mudo(self) -> bool:
+        return self.gui_t is not None and time.monotonic() - self.gui_t > GUI_STALE_S
 
     # ── entradas ────────────────────────────────────────────────────────
     def _on_js(self, msg: JointState):
@@ -308,6 +319,11 @@ class AdmittanceNode(Node):
                                    '(cr10_group_controller) ainda não está no ar')
         ok, motivo, dur = plan_jog(self.q, goal, self._fk_z, speed_pct=pct)
         if not ok:
+            if self.state == J:
+                # o slider já não está no alvo anterior: o braço também não vai a ele
+                self.jog_goal = self.q.copy()
+                self.jog_end = self._now() + HOLD_S + JOG_MARGIN_S
+                self._send(self.jog_goal, HOLD_S)
             return self._jog_reply(False, motivo)
         self.jog_goal = goal
         self.jog_end = self._now() + dur + JOG_MARGIN_S
@@ -452,6 +468,8 @@ class AdmittanceNode(Node):
                 why = 'o braço simulado não segue o comando (outro nó o move?)'
             elif self.state != J and self._mirror() and age > FORCE_STALE_S:
                 why = 'sem força em MIRROR (não retoma sozinho)'
+            elif self._gui_mudo():
+                why = 'o painel saiu do ar, e com ele o botão PARAR'
         if why:
             self.get_logger().error(f'ABORTADO: {why}')
             self._set_state(AB)
@@ -501,7 +519,9 @@ class AdmittanceNode(Node):
                 throttle_duration_sec=1.0)
             if self.state != L:
                 self._set_state(L)
+            ref = c.x_ref                # a excursão máxima conta de onde se habilitou
             c.reset(self.chain.fk(self.q)[:3, 3])
+            c.x_ref = ref
             self.q_cmd = self.q.copy()
             return
         self.q_cmd = q

@@ -169,6 +169,23 @@ def test_robo_simulado_segue_o_servoj():
     assert d.stopped == 1
 
 
+@pytest.mark.parametrize('gap,longe', [(0.0, False), (math.radians(4.9), False),
+                                       (math.radians(5.1), True), (math.inf, True),
+                                       (math.nan, True)])
+def test_ponto_longe_do_braco_medido(gap, longe):
+    d = Falso(); d.servoj_gap_rad = lambda q: gap
+    l = link(d)
+    assert not l.far(np.zeros(6))                         # sem robô não há salto
+    l.connect_once()
+    assert l.far(np.zeros(6)) is longe
+
+
+def test_trava_por_ponto_e_a_do_touch_pack():
+    tp = pytest.importorskip('touch_pack.constants')
+    from rehab_pack.real_link import MAX_GAP_RAD
+    assert MAX_GAP_RAD == tp.SERVOJ_MAX_GAP_RAD
+
+
 def test_tolerancia_depende_de_estar_movendo():
     l = link(Falso())
     assert l.tolerance(False) == SYNC_TOL_START_RAD

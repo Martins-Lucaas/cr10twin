@@ -21,7 +21,7 @@ from std_msgs.msg import Float64, String
 from std_srvs.srv import Trigger
 
 from .constants import (S_TARE, STATES, T_FT, T_REAL_WRENCH, T_SIM_WRENCH,
-                        T_STATE, T_TARED)
+                        T_STATE, T_TARED, TARE_MAX_SHIFT_N)
 
 TARE_WINDOW_S = 0.5
 TARE_MIN_N = 10
@@ -62,7 +62,12 @@ class Tare:
                                     - np.median(acc[:half, :3], axis=0))))
         if not drift <= TARE_STABLE_N:       # NaN também recusa
             return f'força variando ({drift:.2f} N): solte o mastro e repita'
-        self.offset = np.mean(acc, axis=0)
+        novo = np.mean(acc, axis=0)
+        salto = float(np.linalg.norm(novo[:3] - self.offset[:3]))
+        if salto > TARE_MAX_SHIFT_N:
+            return (f'força constante de {salto:.1f} N: solte o mastro e repita '
+                    '(se ninguém o toca, feche e abra o launch com ele solto)')
+        self.offset = novo
         return ''
 
     def apply(self, w) -> np.ndarray:

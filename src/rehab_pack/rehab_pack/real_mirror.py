@@ -59,7 +59,7 @@ class RealMirror(Node):
         self.tick_t = 0.0            # último tick da admitância (batimento)
         self.q_real = None
         self.ramp = None             # (diferença real−sim, início) ao armar
-        self.halted = False          # PARAR direto da GUI, até voltar a PARADO
+        self.halted = False          # PARAR da GUI ou salto, até voltar a PARADO
         self._was_connected = False
         self.period = float(self.get_parameter('servoj_period_s').value)
         ip = robot_ip(str(self.get_parameter('robot_ip').value))
@@ -223,9 +223,15 @@ class RealMirror(Node):
                       and not self.link.estop and self._mode_ok()
                       and not self.halted
                       and time.monotonic() - self.tick_t < TICK_STALE_S)
+                alvo = self._ramped(q) if go else None
+                if go and self.link.far(alvo):
+                    # sync_ok vem de outra thread e tolera 8°: o ponto confere na hora
+                    self.get_logger().error('ServoJ longe do CR10: nada foi enviado, braço parado')
+                    self.link.halt()
+                    self.halted, go = True, False
                 self.streaming = go
                 if go:
-                    self.link.stream(self._ramped(q))
+                    self.link.stream(alvo)
                 else:
                     self.ramp = None
                     self.link.reset_stream()
@@ -281,7 +287,8 @@ class RealMirror(Node):
                       'conectando': self.want and not self.link.connected,
                       'erro': self.link.last_error,
                       'robot_mode': self.link.robot_mode,
-                      'estop': self.link.estop, 'sync_ok': self.sync_ok,
+                      'estop': self.link.estop,
+                      'sync_ok': self.sync_ok and not self.halted,
                       'max_dq_deg': float(np.degrees(self.max_dq)),
                       'armado': bool(self.streaming),
                       'q_real': ([float(v) for v in q_real]

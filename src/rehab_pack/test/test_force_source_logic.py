@@ -8,11 +8,11 @@ from rehab_pack.force_source import SOURCES, Tare, rot_z6
 def test_tare_subtracts_window_mean():
     t = Tare()
     t.begin()
-    for w in 10 * ([1, 2, 3, 0, 0, 0], [3, 2, 1, 0, 0, 0]):
+    for w in 10 * ([0, 1, 2, 0, 0, 0], [2, 1, 0, 0, 0, 0]):
         t.feed(w)
     assert t.finish() == ''
-    assert np.allclose(t.apply([2, 2, 2, 0, 0, 0]), 0)
-    assert np.allclose(t.apply([5, 2, 2, 0, 0, 1])[[0, 5]], [3, 1])
+    assert np.allclose(t.apply([1, 1, 1, 0, 0, 0]), 0)
+    assert np.allclose(t.apply([4, 1, 1, 0, 0, 1])[[0, 5]], [3, 1])
 
 
 def test_tare_without_samples_fails_and_keeps_offset():
@@ -30,6 +30,23 @@ def test_tare_recusa_mao_no_mastro_e_nan(fx):
     for v in fx:
         t.feed([v, 0, 0, 0, 0, 0])
     assert t.finish() and np.allclose(t.offset, 0)
+
+
+def _tara(t, fz):
+    t.begin()
+    for v in fz + 0.05 * np.sin(np.arange(40)):         # tremor da mão
+        t.feed([0, 0, v, 0, 0, 0])
+    return t.finish()
+
+
+def test_tara_recusa_mao_apoiada_e_parada():
+    """8 N constantes não têm deriva: a tara os engolia, e ao soltar o mastro o
+    braço andava 15 cm sozinho."""
+    t = Tare()
+    assert 'solte o mastro' in _tara(t, 8.0) and np.allclose(t.offset, 0)
+    assert _tara(t, 0.77) == ''                          # só o peso do mastro
+    assert _tara(t, -0.77) == ''                         # célula de cabeça para baixo
+    assert _tara(t, 7.0) and t.offset[2] == pytest.approx(-0.77, abs=0.05)
 
 
 def test_sources_frames():

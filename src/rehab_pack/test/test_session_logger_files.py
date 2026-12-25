@@ -119,6 +119,38 @@ def test_flush_grava_antes_de_fechar(tmp_path):
     w.fechar('interrompida')
 
 
+def test_disco_cheio_fecha_a_sessao_sem_perder_o_que_ja_foi(tmp_path, monkeypatch):
+    """O OSError do fechar deixava a sessão "aberta" para sempre, sem resumo."""
+    import builtins
+    from rehab_pack import session_logger as sl
+    w, pasta = _sessao(tmp_path)
+    w.escrever_tick(_tick(0.0)); w.flush()
+    cheio = open('/dev/full', 'w')
+    w._arqs['samples.csv'].close()
+    w._arqs['samples.csv'], w._wr['samples.csv'] = cheio, csv.writer(cheio)
+    w.escrever_tick(_tick(0.1))
+    with pytest.raises(OSError):
+        w.flush()
+    real = builtins.open
+    monkeypatch.setattr(sl, 'open', lambda p, *a, **k: real(
+        '/dev/full' if str(p).endswith('.json') else p, *a, **k), raising=False)
+    r = w.fechar('interrompida')
+    assert not w.aberta and r['erro'] and r['pasta'] == pasta
+    assert len(real(os.path.join(pasta, 'samples.csv')).read().splitlines()) == 2
+
+
+def test_disco_cheio_ao_abrir_nao_deixa_sessao_fantasma(tmp_path, monkeypatch):
+    import builtins
+    from rehab_pack import session_logger as sl
+    real = builtins.open
+    monkeypatch.setattr(sl, 'open', lambda p, *a, **k: real(
+        '/dev/full' if str(p).endswith('.json') else p, *a, **k), raising=False)
+    w = SessionWriter(str(tmp_path))
+    with pytest.raises(OSError):
+        w.abrir(META)
+    assert not w.aberta
+
+
 def test_rejeita_sem_subject_e_sessao_dupla(tmp_path):
     w = SessionWriter(str(tmp_path))
     with pytest.raises(ValueError):

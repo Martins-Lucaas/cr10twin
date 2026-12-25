@@ -118,6 +118,23 @@ def test_parar_direto_e_desconectar_valem_em_ativo(node):
     assert call(node._srv_connect, False).success and not node.link.connected
 
 
+def test_salto_do_simulado_nao_vira_servoj(node):
+    """sync_ok é medido em outra thread, até 30 ms antes, e tolera 8°: um salto
+    do simulado saía num ServoJ, e o CR10 o fazia na velocidade máxima."""
+    drv, q0 = armar(node)
+    n0 = len(drv.cmds)
+    with node.lock:                      # o salto chega com sync_ok ainda valendo
+        node.q_sim, node.q_sim_t = q0 + np.radians(40), time.monotonic()
+        node.sync_ok, node.tick_t = True, time.monotonic()
+        node.ramp = (np.zeros(6), 0.0)
+    assert wait(lambda: node.halted, 1.0)
+    assert not [q for q in drv.cmds[n0:] if np.max(np.abs(q - drv.q)) > np.radians(5)]
+    assert np.allclose(drv.q, q0, atol=1e-6) and drv.stopped >= 1
+    from std_msgs.msg import String
+    node._on_state(String(data='PARADO'))
+    assert not node.halted               # o operador destravou
+
+
 def test_queda_nao_religa_o_robo_sozinha(node):
     call(node._srv_connect, True)
     assert wait(lambda: node.link.connected)

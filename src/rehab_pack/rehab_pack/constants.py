@@ -21,6 +21,10 @@ SIM_LAG_MAX_RAD = 0.15          # simulado longe do comandado: outro nó move o 
 TABLE_HALF_XY = (0.30, 0.55)    # meia mesa (frame world), de rehab_lab.world
 LINK_CLEARANCE_M = 0.10         # raio dos elos + folga
 ENABLE_MAX_N = 3.0              # acima disto não habilita: mão no mastro ou tara ruim
+# Quanto uma tara pode mudar o zero. O mastro pesa 0,8 N: virar a célula de cabeça
+# para baixo muda 1,5 N. Mais que isto é mão apoiada, e o braço andaria ao soltar.
+TARE_MAX_SHIFT_N = 2.0
+GUI_STALE_S = 1.0               # painel mudo por mais que isto com o braço ativo: aborta
 TICK_STALE_S = 0.2              # sem tick da admitância o espelho não manda ServoJ
 RAMP_S = 1.5                    # tempo para absorver a diferença sim−real ao armar
 LOOP_DELAY_S = 0.12             # força → robô real. ESTIMADO, não medido: meça na bancada
@@ -91,6 +95,7 @@ T_EMG = '/rehab/emg'
 T_REAL_STATUS = '/rehab/real/status'   # JSON do rehab_mirror (10 Hz)
 T_JOG_GOTO = '/rehab/jog/goto'         # Float64MultiArray: 6 juntas em rad (URDF) + velocidade em %
 T_JOG_RESULT = '/rehab/jog/result'     # String JSON {ok, motivo, duracao_s, fim?}
+T_GUI_ALIVE = '/rehab/gui/alive'       # Empty a 10 Hz: o painel, dono do PARAR, está vivo
 
 # ── Serviços ────────────────────────────────────────────────────────────────
 S_TARE = '/rehab/ft/tare'

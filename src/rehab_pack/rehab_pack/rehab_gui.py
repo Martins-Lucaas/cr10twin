@@ -61,7 +61,7 @@ TASK_PARAMS = (
     ('limite', 'Tempo limite por alvo [s]', 10.0, 3.0, 30.0, 1.0, ('centro_fora',)),
     ('seed', 'Semente da ordem', 1, 0, 999, 1, ('centro_fora',)),
     ('largura', 'Largura do túnel [cm]', 4.0, 2.0, 10.0, 0.5, ('tunel',)),
-    ('tamanho', 'Tamanho da trajetória [cm]', 20.0, 10.0, 22.0, 1.0, ('tunel',)),
+    ('tamanho', 'Tamanho da trajetória [cm]', 14.0, 10.0, 22.0, 1.0, ('tunel',)),
     ('duracao', 'Duração [s]', 60.0, 10.0, 300.0, 10.0, ('alcance',)),
 )
 BANNER = {
@@ -149,7 +149,10 @@ class RehabGui:
                               fg=th.MUTED if ok else th.DANGER_HV)
 
     def _typing(self):
-        w = self.root.focus_get()
+        try:
+            w = self.root.focus_get()
+        except KeyError:             # lista de uma caixa de seleção aberta
+            return False
         return w is not None and w.winfo_class() in ('Entry', 'TEntry', 'Text', 'TSpinbox', 'Spinbox',
                                                      'TCombobox')
 
@@ -638,17 +641,29 @@ class RehabGui:
             if not lo <= g[k] <= hi:
                 self._say(f'{rot}: use de {lo:g} a {hi:g}.', False)
                 return
+        pontos = ()                  # aonde a tarefa leva o braço
         if name == 'centro_fora':
-            self.task = T.CenterOutTask(
+            task = T.CenterOutTask(
                 (cx, cy), reach_m=g['alcance'] / 100, target_radius_m=g['raio'] / 100,
                 timeout_s=g['limite'], seed=int(g['seed']))
+            pontos = task.target_positions
         elif name.startswith('tunel_'):
             shape = name.split('_', 1)[1]
-            self.task = T.TunnelTask(shape, (cx, cy), size_m=g['tamanho'] / 100,
-                                     width_m=g['largura'] / 100)
+            task = T.TunnelTask(shape, (cx, cy), size_m=g['tamanho'] / 100,
+                                width_m=g['largura'] / 100)
+            if not self.var_assist.get():        # a assistência leva a referência junto
+                pontos = task.path
         else:
-            self.task = T.ReachTask((cx, cy), duration_s=g['duracao'])
-        self.task_name = name
+            task = T.ReachTask((cx, cy), duration_s=g['duracao'])
+        lim = (self.br.last.get('params') or {}).get('max_excursion_m')
+        longe = max((math.dist(p, (self.tick['rx_m'], self.tick['ry_m'])) for p in pontos),
+                    default=0.0)
+        if lim and longe > lim:
+            self._say(f'A tarefa vai a {100 * longe:.0f} cm de onde o braço foi habilitado, e a '
+                      f'excursão máxima é {100 * lim:.0f} cm: diminua o tamanho, volte ao ponto '
+                      'inicial ou aumente a excursão (aba 2).', False)
+            return
+        self.task, self.task_name = task, name
         self.cv.delete('trace')
         self._drawn = set()
         self._co_result, self._flash = {}, None
@@ -973,6 +988,7 @@ class RehabGui:
                 self._say('PARAR SEM RESPOSTA da admitância: use a parada de emergência '
                           'física do robô.', False)
             if self._n_poll % 3 == 0:
+                self.br.publish_alive()
                 self._refresh_ui()
         except Exception as e:           # o laço nunca morre: congelaria força e estado
             if self._closing:
@@ -1156,6 +1172,11 @@ class RehabGui:
             if not self._params_loaded:
                 self._params_loaded = True
                 self.load_params()
+        if self.session_open and not live['log']:
+            self.session_open = False
+            self.lbl_session.configure(text='✖ O registrador caiu: a sessão NÃO está gravando.',
+                                       fg=th.DANGER_HV)
+            self.lbl_sub.configure(text='Nenhuma sessão de coleta aberta')
         s = br.last.get('summary')
         if s and s != self._summary_shown:
             self._summary_shown = s
@@ -1377,8 +1398,8 @@ class RehabGui:
     def close(self):
         if self._closing:
             return
-        if self.enabled:
-            self.estop()                 # sair da tela não pode deixar o braço seguindo a mão
+        if self.moving:
+            self.estop()                 # sair da tela não pode deixar o braço andando
             time.sleep(0.3)
         self._closing = True
         self.br.shutdown()

@@ -171,6 +171,54 @@ def test_celula_baixa_vira_limite(node):
     assert node.state == 'LIMITE' and node._clearance(node.q_cmd) > -0.004
 
 
+def test_limite_nao_recentra_a_excursao(node):
+    """O LIMITE levava a referência junto: na borda do alcance o braço andava
+    78 cm com excursão máxima de 15."""
+    real(node, 'real')
+    node._begin_active()
+    node.state, ref = 'ATIVO', node.ctrl.x_ref.copy()
+    node.q = node.q + np.array([0.1, 0, 0, 0, 0, 0])      # já andou 5 cm
+    node.q_cmd = node.q.copy()
+    node.ctrl.x = node.chain.fk(node.q)[:3, 3]
+    node.chain.ik = lambda q, sp, R: (q + 1.0, 0.0)       # sem solução perto: LIMITE
+    node._active_step(0.0, np.zeros(3))
+    assert np.linalg.norm(node.ctrl.x - ref) > 0.04
+    assert node.state == 'LIMITE' and np.allclose(node.ctrl.x_ref, ref)
+    assert np.allclose(node.ctrl.x, node.chain.fk(node.q)[:3, 3])
+
+
+def _painel(node, idade):
+    node.gui_t = time.monotonic() - idade
+
+
+def test_painel_que_some_com_o_braco_ativo_aborta(node):
+    for estado in ('ATIVO', 'POSICIONANDO'):
+        real(node, 'real')
+        node._set_state('PARADO')
+        node._on_gui(None)
+        node._begin_active()
+        node.jog_end = 1e12
+        node._set_state(estado)
+        forca(node); node._tick()
+        assert node.state == estado
+        _painel(node, 1.5)
+        forca(node); node._tick()
+        assert node.state == 'ABORTADO', estado
+
+
+def test_sem_painel_no_ar_nada_e_abortado(node):
+    """Por linha de comando, sem painel ou com ele já fechado, o nó funciona."""
+    for idade in (None, 60.0):
+        real(node, 'real')
+        node._set_state('PARADO')
+        if idade is not None:
+            _painel(node, idade)
+        forca(node)
+        assert enable(node).success
+        forca(node); node._tick()
+        assert node.state == 'ATIVO'
+
+
 def test_simulado_movido_por_outro_no_aborta(node):
     real(node, 'real')
     forca(node)
@@ -178,6 +226,25 @@ def test_simulado_movido_por_outro_no_aborta(node):
     node.q = node.q + 0.2
     node._tick()
     assert node.state == 'ABORTADO'
+
+
+def test_alvo_recusado_no_meio_do_movimento_para_o_braco(node, monkeypatch):
+    """Slider devolvido para onde o braço está: vinha "já está nessa posição" e
+    o braço seguia para o alvo anterior."""
+    from std_msgs.msg import Float64MultiArray
+    monkeypatch.setattr(type(node.pub_cmd), 'get_subscription_count', lambda s: 1)
+    enviados = []
+    monkeypatch.setattr(node, '_send', lambda q, t: enviados.append((np.array(q), t)))
+    real(node, 'real', modo='SIM_ONLY')
+    longe = node.q + np.array([0.7, 0, 0, 0, 0, 0])
+    node._on_goto(Float64MultiArray(data=[*longe, 50.0]))
+    node.q = node.q + np.array([0.17, 0, 0, 0, 0, 0])      # a caminho
+    node._on_goto(Float64MultiArray(data=[*node.q, 50.0]))
+    assert node.state == 'POSICIONANDO' and len(enviados) == 2
+    assert np.allclose(enviados[-1][0], node.q) and np.allclose(node.jog_goal, node.q)
+    node.jog_end = 0.0
+    node._tick()
+    assert node.state == 'PARADO'
 
 
 def test_slider_troca_o_alvo_no_meio_do_movimento_e_home_usa_a_salva(node, monkeypatch):

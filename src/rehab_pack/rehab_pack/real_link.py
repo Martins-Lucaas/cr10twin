@@ -25,6 +25,7 @@ from .constants import (GRIP_MASS_KG, HOME_Q_RAD, PLATE_MASS_KG,
 
 BACKOFF_S = (2.0, 5.0, 10.0, 30.0)
 DEADBAND_RAD = 1.0e-5          # o mesmo SERVOJ_DEADBAND_RAD do touch_pack
+MAX_GAP_RAD = math.radians(5.0)   # o mesmo SERVOJ_MAX_GAP_RAD do touch_pack
 DEFAULT_IP = '192.168.5.2'
 # Carga no flange (detecção de colisão do CR10): célula 0,300 kg + placa + empunhadura,
 # centro de massa pelas alturas da pilha mecânica do README.
@@ -118,6 +119,9 @@ class SimulatedDriver:
 
     def read_joints_urdf_latest(self):
         return self.q.copy()
+
+    def servoj_gap_rad(self, q):
+        return sync_error_rad(q, self.q)
 
     def stop_motion(self):
         self.stopped += 1
@@ -227,6 +231,11 @@ class RealLink:
 
     def reset_stream(self) -> None:
         self._last_q = None
+
+    def far(self, q) -> bool:
+        """O ponto está longe do braço MEDIDO agora: mandá-lo seria um salto.
+        Também sem leitura do braço (inf) ou com NaN."""
+        return self.drv is not None and not self.drv.servoj_gap_rad(q) <= MAX_GAP_RAD
 
     def stream(self, q_sim) -> bool:
         """Um ponto de ServoJ. False se estacionário (banda morta) ou sem robô."""

@@ -206,7 +206,7 @@
     <parent link="Link2" />
     <child link="Link3" />
     <axis xyz="0 0 1" />
-    <limit lower="-2.861" upper="2.861" effort="300" velocity="100" />
+    <limit lower="-2.7925" upper="2.7925" effort="300" velocity="100" />
   </joint>
 
   <!-- ===== Link4 — wrist roll ===== -->
@@ -530,7 +530,7 @@
       <!-- min/max removidos: eram placeholders ±1 rad do fork Dobot e
            CLAMPAVAM o comando — joint3 (home −2,094) e joint5 (home
            +1,571) ficam fora de [−1,1]. Sem os params, o gazebo_ros2_control
-           usa os <limit> reais da junta (±6,27; joint3 ±2,861). -->
+           usa os <limit> reais da junta (±6,27; joint3 ±2,7925). -->
       <command_interface name="position"/>
       <state_interface name="position">
         <param name="initial_value">-0.7854</param>
@@ -541,7 +541,7 @@
       <!-- min/max removidos: eram placeholders ±1 rad do fork Dobot e
            CLAMPAVAM o comando — joint3 (home −2,094) e joint5 (home
            +1,571) ficam fora de [−1,1]. Sem os params, o gazebo_ros2_control
-           usa os <limit> reais da junta (±6,27; joint3 ±2,861). -->
+           usa os <limit> reais da junta (±6,27; joint3 ±2,7925). -->
       <command_interface name="position"/>
       <state_interface name="position">
         <param name="initial_value">0.5236</param>
@@ -552,7 +552,7 @@
       <!-- min/max removidos: eram placeholders ±1 rad do fork Dobot e
            CLAMPAVAM o comando — joint3 (home −2,094) e joint5 (home
            +1,571) ficam fora de [−1,1]. Sem os params, o gazebo_ros2_control
-           usa os <limit> reais da junta (±6,27; joint3 ±2,861). -->
+           usa os <limit> reais da junta (±6,27; joint3 ±2,7925). -->
       <command_interface name="position"/>
       <state_interface name="position">
         <param name="initial_value">-2.0944</param>
@@ -563,7 +563,7 @@
       <!-- min/max removidos: eram placeholders ±1 rad do fork Dobot e
            CLAMPAVAM o comando — joint3 (home −2,094) e joint5 (home
            +1,571) ficam fora de [−1,1]. Sem os params, o gazebo_ros2_control
-           usa os <limit> reais da junta (±6,27; joint3 ±2,861). -->
+           usa os <limit> reais da junta (±6,27; joint3 ±2,7925). -->
       <command_interface name="position"/>
       <state_interface name="position">
         <param name="initial_value">0.0</param>
@@ -574,7 +574,7 @@
       <!-- min/max removidos: eram placeholders ±1 rad do fork Dobot e
            CLAMPAVAM o comando — joint3 (home −2,094) e joint5 (home
            +1,571) ficam fora de [−1,1]. Sem os params, o gazebo_ros2_control
-           usa os <limit> reais da junta (±6,27; joint3 ±2,861). -->
+           usa os <limit> reais da junta (±6,27; joint3 ±2,7925). -->
       <command_interface name="position"/>
       <state_interface name="position">
         <param name="initial_value">1.5708</param>
@@ -585,7 +585,7 @@
       <!-- min/max removidos: eram placeholders ±1 rad do fork Dobot e
            CLAMPAVAM o comando — joint3 (home −2,094) e joint5 (home
            +1,571) ficam fora de [−1,1]. Sem os params, o gazebo_ros2_control
-           usa os <limit> reais da junta (±6,27; joint3 ±2,861). -->
+           usa os <limit> reais da junta (±6,27; joint3 ±2,7925). -->
       <command_interface name="position"/>
       <state_interface name="position">
         <param name="initial_value">0.0</param>

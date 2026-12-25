@@ -116,7 +116,7 @@ TOUCH_TOOL_CALIB_MM = _apply_tcp_calib()
 # deslocamento de −π/2 que mapeava ±170° em [−260°, +80°]. Esse mapeamento
 # velho travava J4 em +80° com o robô parado em 80,4° e a IK girava o punho
 # sozinha. Hardware CR10A (manual V1.8): J2/J4 ±360° — ±170° é margem nossa;
-# J3 ±160° é o limite do hardware (o URDF ainda diz ±2,861 rad = ±163,9°).
+# J3 ±160° é o limite do hardware.
 JOINT_MIN = np.array([np.deg2rad(-180.), np.deg2rad(-170.),
                        np.deg2rad(-160.),
                        np.deg2rad(-170.), np.deg2rad(-135.), np.deg2rad(-360.)])
