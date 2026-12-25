@@ -13,7 +13,7 @@ Botões:
 
 Monitora (subscreve):
   /conveyor/status  (String JSON) — estado da esteira
-  /cell/status      (String JSON) — estado do executor
+  /cell/status      (String JSON) — estado do executor e o que a câmera vê
 
 Todos os calls de serviço são assíncronos: a GUI não trava durante o movimento.
 """
@@ -33,6 +33,7 @@ from rclpy.executors import MultiThreadedExecutor
 from std_msgs.msg import String
 from std_srvs.srv import Trigger
 
+from .grasp_strategy import GRIPS
 
 # Esquema de cores
 _CLR_BG      = '#1e1e2e'
@@ -68,15 +69,6 @@ class GUIControlNode(Node):
                 Trigger, '/cell/execute_grasp', callback_group=cb),
             'home':       self.create_client(
                 Trigger, '/cell/go_home',     callback_group=cb),
-        }
-
-        # Mapeamento didático objeto→grip (espelha _OBJECT_MAP do executor —
-        # usado para rotular o botão AGARRAR mostrando qual preensão será
-        # aplicada ao objeto correntemente exposto na esteira).
-        self._obj_to_grip: dict[str, str] = {
-            'frasco': 'palm_grip',
-            'tubo':   'claw_grip',
-            'ampola': 'fingertip_grip',
         }
 
         # Estado da esteira e do executor (atualizado via callbacks)
@@ -294,37 +286,33 @@ class CellControlApp:
     def _poll_status(self):
         """Atualiza os labels de status periodicamente (poll Tkinter-safe)."""
         cs = self._node._conveyor_state
-        current_obj: str | None = None
         if cs:
             obj  = cs.get('current_obj', '—')
             has  = '✔' if cs.get('has_object') else '○'
             idx  = cs.get('queue_idx', -1) + 1
             tot  = cs.get('queue_total', 0)
             self._conveyor_var.set(f'{has} {obj}  [{idx}/{tot}]')
-            if cs.get('has_object') and obj in self._node._obj_to_grip:
-                current_obj = obj
 
         xs = self._node._cell_state
         busy_flag = False
         if xs:
             state  = xs.get('state', '—')
             busy   = '⏳' if xs.get('busy') else '✔'
-            last   = xs.get('last_obj') or '—'
-            self._cell_state_var.set(f'{busy} {state}  (objeto: {last})')
+            held   = xs.get('holding') or '—'
+            self._cell_state_var.set(f'{busy} {state}  (na mão: {held})')
             busy_flag = xs.get('busy', False)
 
-        # Rótulo dinâmico do botão AGARRAR: mostra a preensão que será
-        # aplicada ao objeto atualmente exposto, refletindo a associação
-        # didática objeto↔grip (palm/claw/fingertip).
+        # Rótulo dinâmico do botão AGARRAR: o objeto que a câmera vê na
+        # estação e a preensão que o executor usará nele.
         if hasattr(self, '_btn_grasp'):
-            if current_obj is not None:
-                grip = self._node._obj_to_grip[current_obj]
+            seen = xs.get('seen')
+            if seen is not None:
                 self._btn_grasp.configure(
-                    text=f'✋  AGARRAR — {current_obj} ({grip})',
+                    text=f'✋  AGARRAR — {seen} ({GRIPS[seen].name})',
                     state='disabled' if busy_flag else 'normal')
             else:
                 self._btn_grasp.configure(
-                    text='✋  AGARRAR  (avance a esteira)',
+                    text='✋  AGARRAR  (a câmera não vê objeto)',
                     state='disabled')
 
         self._root.after(300, self._poll_status)

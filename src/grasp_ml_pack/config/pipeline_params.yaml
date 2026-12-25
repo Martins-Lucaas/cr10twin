@@ -27,10 +27,9 @@ conveyor_controller:
     object_sequence: ['frasco', 'tubo', 'ampola']
 
 # ── Executor de grasp ─────────────────────────────────────────
-# A geometria da pega está em grasp_ml_pack/grasp_strategy.py.
+# A pega de cada objeto está em grasp_ml_pack/grasp_strategy.py.
 grasp_executor:
   ros__parameters:
-    sim_only: true               # false: só a câmera diz o que há na estação
     extra_descent_mm: 0.0        # mão mais baixa (+) ou mais alta (-) na pega
 
 # ── Pipeline / orquestrador ───────────────────────────────────

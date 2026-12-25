@@ -12,21 +12,27 @@ Main package of the **biomedical manufacturing cell**. It integrates computer-vi
 
 ## Objects and grasps
 
-| Object | Size | Gazebo color | Destination |
-|---|---|---|---|
-| **Vial** (`frasco`) | Ø50 × 90 mm, 80 g | Amber/orange | Box 1 — red |
-| **Tube** (`tubo`) | Ø24 × 120 mm, 25 g | Rich blue | Box 2 — green |
-| **Ampoule** (`ampola`) | Ø10 × 75 mm, 8 g | Bright green | Box 3 — blue |
+| Object | Size | Gazebo color | Grasp | Destination |
+|---|---|---|---|---|
+| **Vial** (`frasco`) | Ø50 × 90 mm, 80 g | Amber/orange | `palm_grip` | Box 1 — red |
+| **Tube** (`tubo`) | Ø24 × 120 mm, 25 g | Rich blue | `claw_grip` | Box 2 — green |
+| **Ampoule** (`ampola`) | Ø10 × 75 mm, 8 g | Bright green | `fingertip_grip` | Box 3 — blue |
 
-One grasp works for all three: palm vertical, thumb down and already opposed,
-fingers pointing away from the robot base. The object enters through the mouth
-of the open hand, the arm moves sideways until it rests against the palm, and
-the five fingers close.
+There is a single command to pick. The camera tells which object is at the
+station and where it is, and the robot uses the grasp of that object:
+
+- **Palm grip:** palm down. The hand comes from above, with the vial under the
+  palm, and the five fingers close around it.
+- **Claw grip:** palm vertical, thumb up. The hand goes down beside the tube,
+  moves sideways until the palm touches it, closes the fist, and puts the thumb
+  over it.
+- **Fingertip grip:** palm down, fingers tilted. Thumb tip and index finger
+  pinch the ampoule; the other three fingers stay open.
 
 <p align="center">
-  <img src="../../images/simulacao/pega_frasco_tubo_ampola.jpg" width="92%" alt="Gazebo: vial, tube and ampoule in three moments of the grasp — inside the open hand, with the hand closed, and lifted"/>
+  <img src="../../images/simulacao/pega_frasco_tubo_ampola.jpg" width="92%" alt="Gazebo: palm grip on the vial, claw grip on the tube and fingertip grip on the ampoule, in three moments — inside the open hand, with the hand closed, and lifted"/>
 </p>
-<p align="center"><em>Vial, tube and ampoule in Gazebo: inside the open hand, hand closed, and lifted. The objects are held by contact and friction alone.</em></p>
+<p align="center"><em>Palm grip on the vial, claw grip on the tube and fingertip grip on the ampoule, in Gazebo: inside the open hand, hand closed, and lifted. The objects are held by contact and friction alone.</em></p>
 
 <p align="center">
   <img src="../../images/simulacao/conveyor_cell_gazebo_closeup_bins.png" width="72%" alt="Gazebo close-up of the cell: conveyor with the pick station and the three destination bins in red, green and blue"/>
@@ -46,7 +52,7 @@ RGB camera (Gazebo)
 [object_detector]  — HSV (sim) or YOLOv8 (real) → bounding box + 3D position
   │ /detected_objects (Detection2DArray)
   ▼
-[grasp_executor]   — plans the grasp, moves arm and hand, checks every step
+[grasp_executor]   — picks the grasp for that class, moves arm and hand, checks every step
   │ /conveyor/retreat
   ▼
 [conveyor_controller] — spawns/deletes objects through Gazebo services
@@ -57,9 +63,9 @@ RGB camera (Gazebo)
 ```
 
 <p align="center">
-  <img src="../../images/gui/manual_control_celula.png" width="80%" alt="manual_control Cell tab during a grasp: phase lights, pick buttons for the three objects, delivery button and cell monitor"/>
+  <img src="../../images/gui/manual_control_celula.png" width="80%" alt="manual_control Cell tab during a grasp: phase lights, the object the camera sees, the single pick button, delivery button and cell monitor"/>
 </p>
-<p align="center"><em>The <strong>Cell</strong> tab of <code>manual_control</code> while the arm lifts the ampoule: finished phases in green, the current one in amber.</em></p>
+<p align="center"><em>The <strong>Cell</strong> tab of <code>manual_control</code> while the hand goes down to the ampoule: finished phases in green, the current one in amber, and the object the camera sees above the <code>Pegar</code> button.</em></p>
 
 ---
 
@@ -144,16 +150,21 @@ qs,ok=inverse_kinematics(T[:3,3],T[:3,2],q_seed=q); print('ok',ok)"
 |---|---|
 | `APPROACH` | Open the hand and go 17 cm above the grasp, along a path checked against the cell |
 | `DESCEND` | Go straight down, with the object entering the open hand |
-| `ENGAGE` | Move sideways until the object is against the palm |
-| `GRASPING` | Close the five fingers; each phalanx stops on the object, with limited force |
+| `ENGAGE` | Only the tube: move sideways until it is against the palm |
+| `GRASPING` | Close the fingers of that grasp; each phalanx stops on the object, with limited force |
 | `LIFTING` | Go up 17 cm and check that the object came along |
 | `TRANSIT` | Carry it to above its bin |
 | `PLACING` | Release, check that it fell inside the bin, call `/conveyor/retreat` |
 | `HOMING` | Return HOME |
 
-A grasp that fails is tried once more, at the object's current position. After
-that the cycle ends with the reason in `/cell/status`, the hand open and the arm
-at HOME. `/cell/stop` stops in place and keeps the object in the hand.
+Before `APPROACH` the executor waits for an image taken after the request. If the
+camera sees no object at the station, the request fails and says so. When the
+hand is already over the station and hides it, what the camera saw before is used.
+
+A grasp that fails is tried once more: the arm goes HOME, out of the camera's
+way, and the camera looks again. After that the cycle ends with the reason in
+`/cell/status`, the hand open and the arm at HOME. `/cell/stop` stops in place
+and keeps the object in the hand.
 
 The plan is in `grasp_strategy.py` and the hand's collision boxes in
 `hand_colliders.py`. The reasons behind them, the test results and what still
@@ -183,7 +194,7 @@ It is ready when the terminal shows:
 | `use_yolo` | `false` | Enables the YOLOv8 detector (requires `pip install ultralytics`) |
 | `no_gui` | `false` | `true`: does not open the `manual_control` panel |
 | `autonomous` | `false` | `true`: `pipeline` brings, picks and delivers the three objects by itself |
-| `sim_only` | `true` | `false`: object class and position come from the camera only, and the conveyor does not spawn objects |
+| `sim_only` | `true` | `false`: the conveyor does not spawn or delete objects in Gazebo |
 
 ```bash
 ros2 launch grasp_ml_pack conveyor_cell.launch.py no_gui:=true autonomous:=true
@@ -222,17 +233,19 @@ python3 src/grasp_ml_pack/scripts/test_9cycles.py     # 9 cycles, 3 per object
 ### `manual_control` GUI
 
 - **Arm** (`Jog (Braço)`): one slider per joint, in degrees. A slider moves only
-  its own joint, from where the arm is. *Home* and *Above the object* go through
-  the executor, along a free path.
+  its own joint, from where the arm is. *Home* and *Above the object* (`Acima do
+  objeto`) go through the executor, along a free path.
 - **Hand** (`Mão COVVI`): one slider per digit (0 = open, 200 = closed), the
   project grasps, extra poses and the 14 native ECI grips.
-- **Cell** (`Célula`): place an object, pick, deliver, step by step, abort.
+- **Cell** (`Célula`): place an object, pick, deliver, step by step, abort. There
+  is one pick button (`Pegar`); the line above it shows the object the camera
+  sees and the grasp the robot will use.
 - **E-STOP** and **Abortar** stop the executor, the arm and the real hand where
   they are. They do not open the hand or go HOME.
 - While the executor is moving, manual arm and hand commands are refused.
 
 <p align="center">
-  <img src="../../images/gui/manual_control_braco.png" width="47%" alt="manual_control arm tab: six joint sliders in degrees, base poses and buttons to go above each object"/>
+  <img src="../../images/gui/manual_control_braco.png" width="47%" alt="manual_control arm tab: six joint sliders in degrees, base poses and a button to go above the object"/>
   <img src="../../images/gui/manual_control_mao.png" width="47%" alt="manual_control hand tab: six digit sliders, project grasps, extra poses and native ECI grips"/>
 </p>
 
@@ -254,8 +267,8 @@ ros2 run grasp_ml_pack manual_control --ros-args -p eci_prefix:=/my/hand
 | `/conveyor/retreat` | `std_srvs/Trigger` | Removes the current object |
 | `/conveyor/reset` | `std_srvs/Trigger` | Restarts the sequence |
 | `/conveyor/spawn_{frasco,tubo,ampola}` | `std_srvs/Trigger` | Specific spawn |
-| `/cell/execute_grasp` | `std_srvs/Trigger` | Picks what is at the station and delivers it |
-| `/cell/{approach,hover,pick}_{frasco,tubo,ampola}` | `std_srvs/Trigger` | Go above it / down to it with the hand open / pick and hold it |
+| `/cell/execute_grasp` | `std_srvs/Trigger` | Picks the object the camera sees at the station and delivers it |
+| `/cell/{approach,hover,pick}` | `std_srvs/Trigger` | Go above that object / down to it with the hand open / pick and hold it |
 | `/cell/deliver` | `std_srvs/Trigger` | Delivers what is in the hand |
 | `/cell/{go_home,open_hand,close_hand}` | `std_srvs/Trigger` | Arm home; hand only |
 | `/cell/stop` | `std_srvs/Trigger` | Stops in place |

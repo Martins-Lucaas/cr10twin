@@ -1,35 +1,36 @@
 """
 Executor de grasp da célula de manufatura com esteira.
 
-A pega está em grasp_strategy.py (doc/estrategia_de_pega.md). Aqui ficam o
-movimento do braço e da mão e a conferência de cada etapa: contato ao fechar,
-objeto no ar ao subir, objeto dentro da caixa ao soltar. Pega que falha é
-refeita uma vez, com a posição atual do objeto.
+Quem diz o que há na estação, e onde, é a câmera, numa imagem tirada depois do
+pedido; cada objeto tem a sua pega, em grasp_strategy.py
+(doc/estrategia_de_pega.md). Aqui ficam o movimento do braço e da mão e a
+conferência de cada etapa: contato ao fechar, objeto no ar ao subir, objeto
+dentro da caixa ao soltar. Pega que falha é refeita uma vez: o braço sai da
+frente da câmera, ela olha de novo, e a mão vai aonde o objeto ficou.
 
 Serviços (std_srvs/Trigger; respondem na hora, o movimento roda em thread):
-  /cell/execute_grasp      pega o objeto da estação e entrega na caixa dele
-  /cell/approach_<objeto>  mão aberta, acima do objeto
-  /cell/hover_<objeto>     desce e encosta, sem fechar
-  /cell/pick_<objeto>      pega e fica com o objeto no ar
-  /cell/deliver            entrega o que está na mão e volta à HOME
-  /cell/go_home            braço à HOME
+  /cell/execute_grasp  pega o objeto que a câmera vê e entrega na caixa dele
+  /cell/approach       mão aberta, acima do objeto
+  /cell/hover          desce até o ponto da pega, sem fechar
+  /cell/pick           pega e fica com o objeto no ar
+  /cell/deliver        entrega o que está na mão e volta à HOME
+  /cell/go_home        braço à HOME
   /cell/open_hand, /cell/close_hand   só a mão
-  /cell/stop               para o que estiver em curso, no lugar
-  /cell/next_phase         no passo a passo, libera a próxima fase
-  /cell/step_by_step       (std_srvs/SetBool) liga e desliga o passo a passo
+  /cell/stop           para o que estiver em curso, no lugar
+  /cell/next_phase     no passo a passo, libera a próxima fase
+  /cell/step_by_step   (std_srvs/SetBool) liga e desliga o passo a passo
 
 Publica:
   /cell/status  (std_msgs/String JSON) 2 Hz e a cada mudança: state, busy,
-    waiting (passo a passo esperando), holding, last_obj, cycles (ciclos
-    terminados), last_cycle (resultado do último, com o motivo da falha),
-    stops (paradas; o modo autônomo não segue depois de uma), hand e hand_n
-    (último comando da mão, em rad, e quantos já houve: o painel os repete na
-    mão real)
+    waiting (passo a passo esperando), holding, seen (o objeto que a câmera vê
+    na estação), cycles (ciclos terminados), last_cycle (resultado do último,
+    com o motivo da falha), stops (paradas; o modo autônomo não segue depois de
+    uma), hand e hand_n (último comando da mão, em rad, e quantos já houve: o
+    painel os repete na mão real)
 
 Subscreve:
-  /detected_objects  (vision_msgs/Detection2DArray) — classe do objeto atual
-  /conveyor/status   (std_msgs/String JSON)         — o que há na estação
-  /gazebo/model_states                              — posição real do objeto
+  /detected_objects  (vision_msgs/Detection2DArray) — classe e lugar do objeto
+  /gazebo/model_states  — só confere: objeto tombado, se subiu, se caiu na caixa
   /joint_states      (sensor_msgs/JointState)
   /grasp/holding, /grasp/fault  (std_msgs/Bool)     — mão real (grasp_sense)
 """
@@ -64,8 +65,9 @@ except ImportError:
     ModelStates = None
 
 from . import grasp_strategy as strategy
-from .collision import BIN_BBOX, PICK_OBJ_BBOX
-from .kinematics import HAND_LOWER
+from .collision import BIN_BBOX
+from .hand_colliders import hand_points
+from .kinematics import HAND_LIMITS, HAND_LOWER
 
 # Juntas do braço CR10
 _ARM_JOINTS = ['joint1', 'joint2', 'joint3', 'joint4', 'joint5', 'joint6']
@@ -109,25 +111,28 @@ _MIMIC_MAP: dict[str, tuple[str, float]] = {
 _PHALANGES = {f: (f'_{f.lower()}_proximal_j01', f'_{f.lower()}_distal_j01')
               for f in ('Thumb', 'Index', 'Middle', 'Ring', 'Little')}
 
-# Nome da pega por objeto, como no resto do pacote (rótulo dos painéis e logs).
-_GRIP = {'frasco': 'palm_grip', 'tubo': 'claw_grip', 'ampola': 'fingertip_grip'}
-
 # Pico da junta mais rápida (rad/s)
 ARM_SPEED = 1.4       # sem nada na mão
 CARRY_SPEED = 1.0     # com o objeto
 NEAR_SPEED = 0.5      # descendo, encostando e subindo
 
-HAND_TIME = 0.8       # s, abrir ou fechar
+HAND_TIME = 0.8       # s, abrir ou cada passo do fechamento
 # Atraso da falange em relação ao comando (rad) que conta como contato. Livre
-# ela para a menos de 0,001 do alvo; na ampola, a 0,03–0,09 no dedo que mais
+# ela para a menos de 0,001 do alvo; segurando, a 0,2 ou mais no dedo que mais
 # aperta. Contato só libera a subida: quem diz se pegou é _still_held.
 CONTACT_LAG = 0.01
 PICK_ATTEMPTS = 2
 MAX_TILT_DEG = 20.0   # objeto além disso está tombado
+CAMERA_TIMEOUT = 5.0  # s sem imagem: o que ela viu não vale mais
+LOOK_TIME = 1.0       # s de imagens sem objeto: a estação está vazia
 
 
 class _Stopped(Exception):
     """Ficar onde está: /cell/stop, ou outro programa assumiu o comando."""
+
+
+def _seconds(stamp) -> float:
+    return stamp.sec + stamp.nanosec * 1e-9
 
 
 def _duration(t: float) -> Duration:
@@ -172,10 +177,8 @@ class GraspExecutorNode(Node):
     def __init__(self):
         super().__init__('grasp_executor')
 
-        # false: classe e posição do objeto vêm só da câmera, como na célula real.
-        self.declare_parameter('sim_only', True)
         # Mão mais baixa (+) ou mais alta (−) que o padrão na pega; o painel
-        # ajusta. Nunca passa de 2 mm da esteira.
+        # ajusta. Para baixo, só até onde nada encosta (Grip.spare).
         self.declare_parameter('extra_descent_mm', 0.0)
 
         cb = ReentrantCallbackGroup()
@@ -195,10 +198,9 @@ class GraspExecutorNode(Node):
 
         # Estado interno
         self._js: JointState | None = None
-        self._last_detection: str | None = None
-        self._last_pick_pos: np.ndarray | None = None   # posição 3D da câmera
-        self._t_detection = 0.0                         # chegada da última
-        self._conveyor: dict = {}
+        self._seen: tuple | None = None         # (classe, centro) na estação
+        self._t_image = self._t_camera = -math.inf      # última: tirada, chegada
+        self._target: str | None = None         # objeto da última pega
         self._world_obj: tuple | None = None    # (posição, inclinação em graus)
         self._sense: dict[str, tuple[bool, float]] = {}   # valor e chegada
 
@@ -223,9 +225,6 @@ class GraspExecutorNode(Node):
             JointState, '/joint_states', self._cb_joint_state, 1,
             callback_group=cb)
         self.create_subscription(
-            String, '/conveyor/status', self._cb_conveyor_status, 10,
-            callback_group=cb)
-        self.create_subscription(
             Detection2DArray, '/detected_objects', self._cb_detection, 10,
             callback_group=cb)
         if ModelStates is not None:
@@ -247,12 +246,13 @@ class GraspExecutorNode(Node):
         def trigger(name, handler):
             self.create_service(Trigger, f'/cell/{name}', handler, callback_group=cb)
 
-        trigger('execute_grasp', self._cb_execute)
-        for obj in _GRIP:
-            for name, last in (('approach', 'APPROACH'), ('hover', 'ENGAGE'),
-                               ('pick', 'LIFTING')):
-                trigger(f'{name}_{obj}', lambda _q, r, o=obj, last=last:
-                        self._cb_pick(r, o, last))
+        trigger('execute_grasp', lambda _q, r:
+                self._cb_pick(r, 'Ciclo iniciado: pegando o', self._run_cycle))
+        for name, what, last in (('approach', 'Indo para cima do', 'APPROACH'),
+                                 ('hover', 'Descendo, sem fechar, até o', 'ENGAGE'),
+                                 ('pick', 'Pegando o', 'LIFTING')):
+            trigger(name, lambda _q, r, what=what, last=last:
+                    self._cb_pick(r, what, self._pick, last))
         trigger('deliver', self._cb_deliver)
         trigger('go_home', lambda _q, r: self._start(r, 'Indo para HOME.', self._go_home))
         trigger('open_hand', lambda _q, r: self._start(r, 'Abrindo a mão.', self._open_hand))
@@ -267,12 +267,13 @@ class GraspExecutorNode(Node):
 
     # ── Estado ───────────────────────────────────────────────────────────
     def _publish_status(self, **extra) -> None:
+        seen = self._station()
         self._pub_status.publish(String(data=json.dumps({
             'state': self._status_msg,
             'busy': self._busy,
             'waiting': self._waiting,
             'holding': self._holding,
-            'last_obj': self._last_detection,
+            'seen': seen and seen[0],
             'cycles': self._cycles,
             'last_cycle': self._last_cycle,
             'stops': self._stops,
@@ -305,10 +306,10 @@ class GraspExecutorNode(Node):
         self._js = msg
 
     def _cb_model_states(self, msg) -> None:
-        """Pose mundial do `pick_object` direto do Gazebo."""
-        try:
-            pose = msg.pose[msg.name.index('pick_object')]
-        except ValueError:
+        """Pose mundial do objeto da esteira direto do Gazebo."""
+        pose = next((p for n, p in zip(msg.name, msg.pose)
+                     if n.startswith('pick_object')), None)
+        if pose is None:
             self._world_obj = None
             return
         p, o = pose.position, pose.orientation
@@ -316,24 +317,25 @@ class GraspExecutorNode(Node):
         tilt = math.degrees(math.acos(max(-1.0, min(1.0, up))))
         self._world_obj = (np.array([p.x, p.y, p.z]), tilt)
 
-    def _cb_conveyor_status(self, msg: String) -> None:
-        try:
-            self._conveyor = json.loads(msg.data)
-        except json.JSONDecodeError:
-            pass
-
-    def _cb_detection(self, msg: Detection2DArray):
-        self._t_detection = time.monotonic()
-        if not msg.detections:
-            self._last_detection = None
-            self._last_pick_pos = None
-            return
-        hyp = msg.detections[0].results[0]
-        self._last_detection = hyp.hypothesis.class_id
-        pos = hyp.pose.pose.position
-        # Só vale posição 3D que o detector estimou (z != 0)
-        self._last_pick_pos = (np.array([pos.x, pos.y, pos.z])
-                               if abs(pos.z) > 1e-3 else None)
+    def _cb_detection(self, msg: Detection2DArray) -> None:
+        """Guarda o objeto que a câmera vê na estação, fora o que a mão leva. Com
+        a mão entre os dois, ela o esconde ou corta: vale o que foi visto antes,
+        a não ser que apareça outra classe (trocaram o objeto)."""
+        best = max((d.results[0] for d in msg.detections), default=None,
+                   key=lambda r: r.hypothesis.score)
+        seen, before = None, self._seen
+        if best is not None and best.hypothesis.class_id in strategy.GRIPS:
+            obj, p = best.hypothesis.class_id, best.pose.pose.position
+            if p.z > 1e-3 and obj != self._holding:     # z = 0: fora da estação
+                seen = obj, np.array([p.x, p.y, p.z])
+        if self._hides_station():
+            swapped = seen and before and seen[0] != before[0]
+            seen = None if swapped else before
+        self._seen = seen
+        self._t_camera = time.monotonic()
+        self._t_image = _seconds(msg.header.stamp)      # por último: _look a espera
+        if (seen and seen[0]) != (before and before[0]):
+            self._publish_status()
 
     # ── Serviços ─────────────────────────────────────────────────────────
     def _start(self, response, message: str, fn, *args):
@@ -366,41 +368,23 @@ class GraspExecutorNode(Node):
         response.message = message
         return response
 
-    def _object_at_station(self) -> tuple[str | None, str]:
-        """(classe, motivo). Na simulação quem sabe o que há na estação é a
-        esteira; na célula real, só a câmera."""
-        seen = self._last_detection if self._last_detection in _GRIP else None
-        if time.monotonic() - self._t_detection > 2.0:      # detector mudo
-            seen = None
-        if self.get_parameter('sim_only').value and self._conveyor:
-            if not self._conveyor.get('has_object'):
-                return None, 'Estação vazia: coloque um objeto na esteira.'
-            obj = self._conveyor.get('current_obj')
-            if seen and seen != obj:
-                self.get_logger().warn(
-                    f'Câmera vê {seen}, a esteira colocou {obj}: vale a esteira.')
-            return obj, ''
-        return seen, 'Nenhum objeto válido detectado na estação.'
+    def _hides_station(self) -> bool:
+        """A mão está entre a câmera e a estação?"""
+        return self._js is not None and strategy.over_belt(self._q())
 
-    def _cb_execute(self, _request, response: Trigger.Response):
-        obj, why = self._object_at_station()
-        if obj is None:
-            response.success = False
-            response.message = why
-            return response
-        return self._start(response, f'Ciclo iniciado para: {obj}',
-                           self._run_cycle, obj)
+    def _station(self) -> tuple | None:
+        """(classe, centro) do objeto na estação, segundo a câmera."""
+        fresh = time.monotonic() - self._t_camera < CAMERA_TIMEOUT
+        return self._seen if fresh else None
 
-    def _cb_pick(self, response: Trigger.Response, obj: str, last: str):
-        there, why = self._object_at_station()
-        if there != obj:
+    def _cb_pick(self, response: Trigger.Response, what: str, fn, *args):
+        """Pedido que depende do objeto da estação."""
+        if self._holding is not None and not self._busy:
             response.success = False
-            response.message = (why if there is None else
-                                f'Na estação há {there}, não {obj}.')
+            response.message = (f'A mão já segura {self._holding}: '
+                                'entregue ou abra a mão antes.')
             return response
-        what = {'APPROACH': 'Indo para cima de', 'ENGAGE': 'Encostando em',
-                'LIFTING': 'Pegando'}[last]
-        return self._start(response, f'{what} {obj}.', self._pick, obj, last)
+        return self._start(response, f'{what} objeto que a câmera vê.', fn, *args)
 
     def _cb_deliver(self, _request, response: Trigger.Response):
         if self._holding is None:
@@ -449,13 +433,13 @@ class GraspExecutorNode(Node):
     def _q(self) -> np.ndarray:
         return self._joints(_ARM_JOINTS)
 
+    def _now(self) -> float:
+        return _seconds(self._js.header.stamp)
+
     def _sleep(self, dt: float) -> None:
         """Espera `dt` segundos de SIMULAÇÃO (carimbo de /joint_states)."""
-        def now():
-            t = self._js.header.stamp
-            return t.sec + t.nanosec * 1e-9
-        t0, wall = now(), time.monotonic()
-        while now() - t0 < dt:
+        t0, wall = self._now(), time.monotonic()
+        while self._now() - t0 < dt:
             self._check_stop()
             if time.monotonic() - wall > 10.0 + 20.0 * dt:
                 raise RuntimeError('/joint_states parou de chegar')
@@ -525,15 +509,28 @@ class GraspExecutorNode(Node):
         self._publish_status()
         self._follow(self._hand_ac, _make_hand_goal(cfg, HAND_TIME), HAND_TIME, 'mão')
 
+    def _shape(self) -> np.ndarray:
+        """Pontos da mão como ela está agora, com o objeto que segura."""
+        pts = hand_points(dict(zip(_HAND_PRIMARY, self._joints(_HAND_PRIMARY))))
+        return pts if self._holding is None else np.vstack(
+            [pts, strategy.held_points(self._holding)])
+
+    def _release(self) -> None:
+        """Abre a mão no formato da última pega: os dedos se afastam do objeto."""
+        self._hand(strategy.GRIPS[self._target].open_hand if self._target
+                   else HAND_LOWER)
+        self._holding = None
+
     def _open_hand(self) -> None:
         self._set_state('OPEN_HAND')
         self._hand(HAND_LOWER)
         self._holding = None
 
-    def _close(self) -> bool:
-        """Fecha os cinco dedos. True se algum parou no objeto."""
-        target = strategy.CLOSED_HAND
-        self._hand(target)
+    def _close(self, steps) -> bool:
+        """Fecha a mão em `steps`. True se algum dedo parou no objeto."""
+        self._seen = None                       # daqui em diante ele sai do lugar
+        for target in steps:
+            self._hand(target)
         if self._world_obj is None:
             return self._real_hand_gripped()
         names = [j for pair in _PHALANGES.values() for j in pair]
@@ -562,31 +559,31 @@ class GraspExecutorNode(Node):
         return False
 
     def _close_only(self) -> None:
+        """Fecha com a pega do objeto que está sob a mão; longe dele, o punho."""
         self._set_state('CLOSE_HAND')
-        obj, _ = self._object_at_station()
-        if self._close() and obj is not None:
+        obj = self._target if self._hides_station() else None
+        if self._close(strategy.GRIPS[obj].close if obj else (HAND_LIMITS,)) and obj:
             self._holding = obj
 
     # ── Objeto ───────────────────────────────────────────────────────────
-    def _object_position(self, obj: str, before: np.ndarray | None) -> np.ndarray:
-        """Centro do objeto no mundo. Na simulação: Gazebo > spawn da esteira.
-        Na célula real: câmera > onde estava na tentativa anterior (`before`; o
-        braço em cima dele tapa a câmera) > centro da estação."""
-        if self.get_parameter('sim_only').value:
-            if self._world_obj is not None:
-                pos, tilt = self._world_obj
-                if tilt > MAX_TILT_DEG:
-                    raise RuntimeError(f'{obj} está tombado ({tilt:.0f}°): '
-                                       'coloque-o de novo na esteira')
-                return pos
-            if self._conveyor.get('obj_pos'):
-                return np.array(self._conveyor['obj_pos'], dtype=float)
-        if self._last_detection == obj and self._last_pick_pos is not None:
-            return self._last_pick_pos
-        if before is not None:
-            return before
-        self.get_logger().warn(f'{obj}: sem posição medida — usando o centro da estação.')
-        return np.array(PICK_OBJ_BBOX[obj][:3])
+    def _look(self) -> tuple[str, np.ndarray]:
+        """(classe, centro) do objeto na estação, numa imagem tirada de agora em
+        diante. Com a mão na frente dela vale o que a câmera viu antes; se nem
+        isso há, o braço sai para ela olhar."""
+        if strategy.over_belt(self._q()):
+            if (seen := self._station()) is not None:
+                return seen
+            self._go_home()
+        self._set_state('LOOKING')
+        asked, t0 = self._now(), time.monotonic()
+        while self._t_image <= asked or (seen := self._seen) is None:
+            self._check_stop()
+            if self._t_image > asked + LOOK_TIME:
+                raise RuntimeError('a câmera não vê objeto na estação')
+            if time.monotonic() - t0 > CAMERA_TIMEOUT:
+                raise RuntimeError('a câmera não mandou imagem: o detector está no ar?')
+            time.sleep(0.005)
+        return seen
 
     def _sensed(self, name: str) -> bool | None:
         """Último /grasp/<name> da mão real; None se ela está muda há 1 s."""
@@ -619,36 +616,40 @@ class GraspExecutorNode(Node):
         sobe antes (aberta, se não segura nada): girar ali varreria o que está
         na estação."""
         q = self._q()
-        low = strategy.hand_bottom(q)
+        low = strategy.hand_bottom(q, self._shape())
         safe = strategy.BELT_TOP_Z + strategy.LIFT
         if low < safe - 0.01 and strategy.over_belt(q):
             if self._holding is None:
-                self._hand(strategy.OPEN_HAND)
+                self._release()
             self._move(strategy.rise(q, safe - low), NEAR_SPEED)
-        self._move(strategy.route(self._q(), q_to), speed)
+        self._move(strategy.route(self._q(), q_to, self._shape()), speed)
 
-    def _pick(self, obj: str, last: str = 'LIFTING') -> None:
-        """Pega `obj`, parando depois da fase `last`."""
-        if self._holding is not None:
-            raise RuntimeError(f'a mão já segura {self._holding}: entregue ou abra a mão')
-        why, pos = '', None
+    def _pick(self, last: str = 'LIFTING') -> None:
+        """Pega o objeto que a câmera vê, com a pega dele, parando depois da
+        fase `last`."""
+        why = ''
         for attempt in range(1, PICK_ATTEMPTS + 1):
-            pos = self._object_position(obj, pos)
+            obj, pos = self._look()
+            if self._world_obj is not None and self._world_obj[1] > MAX_TILT_DEG:
+                raise RuntimeError(f'{obj} está tombado ({self._world_obj[1]:.0f}°): '
+                                   'coloque-o de novo na esteira')
             extra = float(self.get_parameter('extra_descent_mm').value) / 1000.0
             plan = strategy.plan_pick(obj, pos, extra)
+            grip, self._target = strategy.GRIPS[obj], obj
             self.get_logger().info(
-                f'[PEGA {attempt}/{PICK_ATTEMPTS}] {obj} em '
+                f'[PEGA {attempt}/{PICK_ATTEMPTS}] a câmera vê {obj} em '
                 f'({pos[0]:.3f}, {pos[1]:.3f}, {pos[2]:.3f})')
 
-            self._phase('APPROACH', obj)
-            self._hand(strategy.OPEN_HAND)
+            self._phase('APPROACH', f'{obj} com {grip.name}')
+            self._hand(grip.open_hand)
             self._travel(plan.above, ARM_SPEED)
             if last == 'APPROACH':
                 return
             self._phase('DESCEND', obj)
             self._move(plan.descend, NEAR_SPEED)
-            self._phase('ENGAGE', obj)
-            self._move(plan.engage, NEAR_SPEED)
+            if plan.engage:
+                self._phase('ENGAGE', obj)
+                self._move(plan.engage, NEAR_SPEED)
             if last == 'ENGAGE':
                 return
 
@@ -656,20 +657,19 @@ class GraspExecutorNode(Node):
                 raise RuntimeError('a mão COVVI acusa falha em um dedo '
                                    '(grasp_sense): verifique antes de fechar')
             self._phase('GRASPING', obj)
-            touching = self._close()
+            touching = self._close(grip.close)
             if touching:
                 self._holding = obj     # já aqui: um Stop na subida não o perde
                 self._phase('LIFTING', obj)
                 self._move(plan.lift, NEAR_SPEED)
                 if self._still_held(pos[2]):
                     return
-                self._holding = None
                 why = 'escapou ao subir'
             else:
                 why = 'nenhum dedo encostou'
             self.get_logger().warn(f'[PEGA {attempt}/{PICK_ATTEMPTS}] {obj}: {why}')
             # Solta e sai pelo mesmo caminho da entrada, sem varrer o objeto.
-            self._hand(strategy.OPEN_HAND)
+            self._release()
             if not touching:
                 self._move(plan.engage[-2::-1] + [plan.descend[-1]], NEAR_SPEED)
                 self._move(plan.descend[-2::-1] + [plan.above], NEAR_SPEED)
@@ -682,8 +682,7 @@ class GraspExecutorNode(Node):
         self._travel(strategy.place_pose(obj), CARRY_SPEED)
         self._phase('PLACING', obj)
         lost = self._sensed('holding') is False         # só a mão real diz
-        self._hand(strategy.OPEN_HAND)
-        self._holding = None
+        self._release()
         landed = self._in_bin(obj)
         self._call_retreat()
         self._phase('HOMING')
@@ -697,11 +696,12 @@ class GraspExecutorNode(Node):
         self._set_state('HOMING')
         self._travel(strategy.HOME_Q, ARM_SPEED if self._holding is None else CARRY_SPEED)
 
-    def _run_cycle(self, obj: str) -> None:
+    def _run_cycle(self) -> None:
         """Ciclo completo. O resultado vai em last_cycle e em um CYCLE_DONE."""
+        self._target = None
         success, reason = False, ''
         try:
-            self._pick(obj)
+            self._pick()
             self._deliver()
             success = True
         except _Stopped as exc:
@@ -709,16 +709,18 @@ class GraspExecutorNode(Node):
             raise
         except Exception as exc:
             reason = str(exc)
-            self.get_logger().error(f'[FALHA] {obj}: {exc}')
+            self.get_logger().error(f'[FALHA] {exc}')
             self._set_state(f'FALHA:{exc}')
-            self._hand(strategy.OPEN_HAND)
-            self._holding = None
-            self._go_home()
+            if self._target is not None:        # sem ter ido buscar, nada a desfazer
+                self._release()
+                self._go_home()
             raise
         finally:
+            obj = self._target
             self._cycles += 1
             self._last_cycle = {
-                'object': obj, 'success': success, 'grip': _GRIP[obj],
+                'object': obj, 'success': success,
+                'grip': obj and strategy.GRIPS[obj].name,
                 'box': strategy.OBJ_BIN[obj] if success else 'none',
                 'reason': reason}
             self._publish_status(**{**self._last_cycle, 'state': 'CYCLE_DONE'})

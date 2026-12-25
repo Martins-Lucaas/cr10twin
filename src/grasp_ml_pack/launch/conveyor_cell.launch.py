@@ -320,7 +320,7 @@ def generate_launch_description():
     executor_node = Node(
         package='grasp_ml_pack',
         executable='grasp_executor',
-        parameters=[params_file, {'sim_only': sim_only}])
+        parameters=[params_file])
 
     # NOTA: o grasp_attacher_node (kinematic teleport) foi removido —
     # a captura agora é feita por contato físico real (atrito ODE +

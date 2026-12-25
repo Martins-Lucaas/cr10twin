@@ -34,7 +34,10 @@ from grasp_ml_pack import grasp_strategy as strategy    # noqa: E402
 from grasp_ml_pack import manual_control_node as mc     # noqa: E402
 from grasp_ml_pack.collision import clearance           # noqa: E402
 from grasp_ml_pack.hand_colliders import hand_points    # noqa: E402
+from grasp_ml_pack.kinematics import HAND_LOWER         # noqa: E402
 
+ABERTA = strategy.GRIPS['frasco'].open_hand
+FECHADA = strategy.GRIPS['frasco'].close[-1]
 DEDOS = mc.HAND_JOINTS
 BRACO = [10.0, -30.0, 60.0, -40.0, -85.0, 5.0]
 MAO = dict(zip(DEDOS, (20, 40, 40, 30, 30, 50)))
@@ -59,11 +62,10 @@ class Celula(Node):
         super().__init__('grasp_executor')
         self.declare_parameter('extra_descent_mm', 0.0)
         self.pedidos = []
-        nomes = ['/conveyor/retreat', '/conveyor/reset', '/cell/close_hand',
-                 '/cell/deliver', '/cell/go_home', '/cell/next_phase', '/cell/stop']
-        for o in ('frasco', 'tubo', 'ampola'):
-            nomes += [f'/conveyor/spawn_{o}', f'/cell/approach_{o}',
-                      f'/cell/hover_{o}', f'/cell/pick_{o}']
+        nomes = ['/conveyor/retreat', '/conveyor/reset', '/cell/approach',
+                 '/cell/hover', '/cell/pick', '/cell/close_hand', '/cell/deliver',
+                 '/cell/go_home', '/cell/next_phase', '/cell/stop',
+                 *(f'/conveyor/spawn_{o}' for o in ('frasco', 'tubo', 'ampola'))]
         for n in nomes:
             self.create_service(Trigger, n, lambda q, r, n=n: self._ok(r, n))
         self.create_service(SetBool, '/cell/step_by_step', lambda q, r:
@@ -72,7 +74,7 @@ class Celula(Node):
         self._st = self.create_publisher(String, '/cell/status', 10)
         self.braco, self.mao = None, None
         self.estado = dict(state='IDLE', busy=False, waiting=False, holding=None,
-                           hand=None, hand_n=0)
+                           seen=None, hand=None, hand_n=0)
         self.create_timer(0.03, self._publica)
 
     def _ok(self, r, n):
@@ -253,15 +255,15 @@ def test_com_o_executor_ocupado_os_comandos_manuais_sao_recusados(tela):
 def test_a_mao_que_o_executor_fechou_continua_apertando(tela):
     tela.liga()
     tela.abas.select(1)
-    tela.celula.diz(hand=strategy.OPEN_HAND, hand_n=1)
+    tela.celula.diz(hand=ABERTA, hand_n=1)
     tela.roda(0.1)
-    tela.celula.diz(hand=strategy.CLOSED_HAND, hand_n=2)
+    tela.celula.diz(hand=FECHADA, hand_n=2)
     # Os dedos param no objeto, a meio caminho.
     tela.celula.mao = dict(zip(DEDOS, (90, 100, 110, 100, 95, 200)))
     tela.roda(2.2)
     tela.gui.hand_sliders['Thumb'].set(150)
     tela.roda(0.2)
-    assert tela.mao[-1] == pytest.approx(rad(dict(zip(DEDOS, (150, *[200] * 5)))))
+    assert tela.mao[-1] == pytest.approx(rad(dict(zip(DEDOS, (150, *[200] * 4, 180)))))
 
 
 # ── parada ───────────────────────────────────────────────────────────────
@@ -287,8 +289,8 @@ def test_os_botoes_pedem_ao_executor(tela):
     tela.celula.diz(holding='frasco', waiting=True)
     tela.roda(0.2)
     for texto, aba, servico in (
-            ('Home', 0, '/cell/go_home'), ('Tubo', 0, '/cell/approach_tubo'),
-            ('Pick: Ampola', 2, '/cell/pick_ampola'),
+            ('Home', 0, '/cell/go_home'), ('Acima do objeto', 0, '/cell/approach'),
+            ('Pegar', 2, '/cell/pick'), ('Hover (desce sem fechar)', 2, '/cell/hover'),
             ('Close (após Hover)', 2, '/cell/close_hand'),
             ('Entregar na caixa correspondente', 2, '/cell/deliver'),
             ('Próxima fase', 2, '/cell/next_phase'),
@@ -299,6 +301,18 @@ def test_os_botoes_pedem_ao_executor(tela):
     tela.gui._send_descent()
     tela.espera(lambda: tela.celula.get_parameter('extra_descent_mm').value == -4.0)
     assert tela.braco == [] and tela.mao == []
+
+
+def test_um_so_botao_de_pegar_e_a_tela_diz_o_que_a_camera_ve(tela):
+    botoes = [w['text'] for w in tela._todos(tela.root) if isinstance(w, tk.Button)]
+    assert [t for t in botoes if 'peg' in t.lower() or 'pick' in t.lower()] == ['Pegar']
+    rotulo = tela.gui._seen_lbl
+    for obj, pega in (('frasco', 'Palm Grip'), ('tubo', 'Claw Grip'),
+                      ('ampola', 'Fingertip Grip')):
+        tela.celula.diz(seen=obj)
+        tela.espera(lambda: obj in rotulo['text'] and pega in rotulo['text'])
+    tela.celula.diz(seen=None)
+    tela.espera(lambda: 'nenhum objeto' in rotulo['text'])
 
 
 def test_a_fase_que_falhou_fica_vermelha(tela):
@@ -325,8 +339,8 @@ def test_a_forca_simulada_vem_do_controlador(tela):
 
 def test_col_on_para_antes_da_esteira(tela):
     acima = [math.degrees(v) for v in strategy.plan_pick('frasco', (0.75, 0, 0.851)).above]
-    mao = dict(zip(DEDOS, (0, 0, 0, 0, 0, 200)))
-    pts = hand_points(strategy.OPEN_HAND)
+    mao = dict.fromkeys(DEDOS, 0)
+    pts = hand_points(HAND_LOWER)
     baixo = {'joint2': round(acima[1]) - 25}        # desce a mão contra a esteira
     alvo = np.radians([acima[0], baixo['joint2'], *acima[2:]])
     assert clearance(alvo, pts)[0] < 0
@@ -426,16 +440,16 @@ def test_a_preensao_de_fabrica_vai_sozinha(com_mao):
 @pytest_eci
 def test_a_mao_real_repete_o_executor(com_mao):
     tela, mao = com_mao
-    tela.celula.diz(hand=strategy.CLOSED_HAND, hand_n=3)    # de antes do painel
+    tela.celula.diz(hand=FECHADA, hand_n=3)     # de antes do painel
     tela.roda(0.4)
     assert mao.recebidos == []
-    tela.celula.diz(hand=strategy.OPEN_HAND, hand_n=4)
-    tela.celula.diz(hand=strategy.OPEN_HAND, hand_n=4)
+    tela.celula.diz(hand=ABERTA, hand_n=4)
+    tela.celula.diz(hand=ABERTA, hand_n=4)
     tela.espera(lambda: mao.recebidos)
     tela.roda(0.3)
     (nome, m), = mao.recebidos
-    aberta = {**mc.ECI_POSN_OPEN, 'Rotate': mc.ECI_POSN_CLOSED['Rotate']}
-    assert nome == 'SetDigitPosn' and m == {j: aberta[j] for j in DEDOS}
+    assert nome == 'SetDigitPosn' and {j: mc._eci_to_slider(j, m[j]) for j in DEDOS} \
+        == pytest.approx({j: mc._hand_rad_to_slider(j, ABERTA[j]) for j in DEDOS}, abs=2)
 
 
 @pytest_eci
@@ -443,7 +457,7 @@ def test_estop_para_a_mao_real(com_mao):
     tela, mao = com_mao
     tela.celula.diz(hand_n=3)
     tela.roda(0.2)
-    tela.celula.diz(hand=strategy.CLOSED_HAND, hand_n=4)
+    tela.celula.diz(hand=FECHADA, hand_n=4)
     tela.espera(lambda: tela.gui._eci_posn_after)       # fechamento por enviar
     tela.gui._estop()
     tela.roda(0.6)

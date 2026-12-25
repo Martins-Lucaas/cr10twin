@@ -3,9 +3,10 @@
 <world name="conveyor_cell">
 
   <!-- ================================================================
-       PLUGINS — gazebo_ros_state publica /gazebo/model_states, de onde
-       o grasp_executor lê a pose real do pick_object (alvo do IK e
-       checagem de slip após o lift). Sem attach: a preensão é física.
+       PLUGINS — gazebo_ros_state publica /gazebo/model_states, onde o
+       grasp_executor confere se o objeto subiu com a mão e se caiu na
+       caixa; o que há na estação, e onde, quem diz é a câmera. Sem
+       attach: a preensão é física.
        ================================================================ -->
 
   <plugin name="gazebo_ros_state" filename="libgazebo_ros_state.so">

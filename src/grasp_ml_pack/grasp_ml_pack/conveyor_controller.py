@@ -170,11 +170,11 @@ class ConveyorControllerNode(Node):
             self.get_parameter('object_sequence').value)
         self._sim_only: bool = self.get_parameter('sim_only').value
 
+        self._entity = ''       # nome no Gazebo do objeto que está na estação
+        self._n_spawned = 0
         self._current_idx: int  = -1
         self._has_object:  bool = False
         self._busy:        bool = False
-        # Posição world do CENTRO do objeto spawnado (x, y, z_center).
-        self._obj_world: tuple | None = None
         self._lock = threading.Lock()
 
         cb = ReentrantCallbackGroup()
@@ -217,10 +217,6 @@ class ConveyorControllerNode(Node):
             'current_obj': obj,
             'queue_idx': self._current_idx,
             'queue_total': len(self._sequence),
-            # Centro do objeto em world frame no instante do spawn — onde o
-            # executor o procura se o Gazebo não disser.
-            'obj_pos': (list(self._obj_world)
-                        if (self._has_object and self._obj_world) else None),
         })))
 
     def _cb_advance(self, _req, resp: Trigger.Response):
@@ -306,9 +302,6 @@ class ConveyorControllerNode(Node):
             self._delete_object()
             with self._lock:
                 self._has_object = False
-            # Recriado cedo demais com o mesmo nome, o Gazebo às vezes apaga o
-            # visual do objeto novo: ele existe, mas a câmera não o vê.
-            time.sleep(0.4)
 
         ok = self._spawn_object(obj_class)
 
@@ -363,12 +356,12 @@ class ConveyorControllerNode(Node):
         # Posição definida exclusivamente via initial_pose do request.
         half_h = _OBJ_HALF_HEIGHT[obj_class]
         spawn_z_obj = self._belt_z + half_h + 0.005
-        # Após os 5 mm de queda, o centro repousa em belt_z + half_h —
-        # é ESTA a posição publicada como alvo de pick.
-        self._obj_world = (float(self._pick_x), float(self._pick_y),
-                           float(self._belt_z + half_h))
+        # Nome novo a cada objeto: com o do anterior, o Gazebo às vezes apaga o
+        # visual dos dois, e a câmera não vê o que está lá.
+        self._n_spawned += 1
+        self._entity = f'pick_object_{self._n_spawned}'
         req = SpawnEntity.Request()
-        req.name = 'pick_object'
+        req.name = self._entity
         req.xml  = _SPAWN_SDF[obj_class]
         req.initial_pose.position.x  = self._pick_x
         req.initial_pose.position.y  = self._pick_y
@@ -385,7 +378,6 @@ class ConveyorControllerNode(Node):
         return False
 
     def _delete_object(self) -> bool:
-        self._obj_world = None
         if not self._sim_only or self._delete_cli is None:
             return True
         if not self._delete_cli.wait_for_service(timeout_sec=5.0):
@@ -393,7 +385,7 @@ class ConveyorControllerNode(Node):
             return False
 
         req = DeleteEntity.Request()
-        req.name = 'pick_object'
+        req.name = self._entity
 
         future = self._delete_cli.call_async(req)
         t0 = time.time()

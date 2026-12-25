@@ -91,16 +91,13 @@ def _object_position(label: str, x: float, y: float, w: float, h: float) -> np.n
     centro está um raio além. Retorna zeros se a base não está na correia.
     """
     r = PICK_OBJ_BBOX[label][3] / 2
-    p = _pixel_to_world(x + w / 2, y + h, _BELT_Z)
+    # Uma linha da imagem é uma reta de x (e profundidade) constante na correia.
+    p = _pixel_to_world(_CX, y + h, _BELT_Z) - [r, 0.0, 0.0]
     depth = (_R_W_CAM.T @ (p - _CAM_POS))[2]
-    if depth <= 0:
-        return np.zeros(3)
     # Fora do eixo da câmera o objeto aparece inclinado para fora: a base é o
     # lado de dentro da caixa.
     r_px = r * _FX / depth
-    p = _pixel_to_world(min(max(_CX, x + r_px), x + w - r_px), y + h, _BELT_Z)
-    away = p[:2] - _CAM_POS[:2]
-    p[:2] += r * away / np.hypot(*away)
+    p[1] = (min(max(_CX, x + r_px), x + w - r_px) - _CX) * depth / _FX
     if (abs(p[0] - _BELT[0]) > _BELT[3] / 2 or abs(p[1] - _BELT[1]) > _BELT[4] / 2):
         return np.zeros(3)
     p[2] = PICK_OBJ_BBOX[label][2]

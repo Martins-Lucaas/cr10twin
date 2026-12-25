@@ -48,12 +48,11 @@ from rcl_interfaces.srv import SetParameters
 from sensor_msgs.msg import JointState
 from std_msgs.msg import String
 from std_srvs.srv import SetBool, Trigger
-from vision_msgs.msg import Detection2DArray
 
 from touch_pack.constants import ECI_POSN_CLOSED, ECI_POSN_OPEN
 
 from .collision import clearance
-from .grasp_strategy import OBJ_BIN
+from .grasp_strategy import GRIPS, OBJ_BIN
 from .hand_colliders import hand_points
 from .poses import (ARM_JOINTS, ARM_LIMITS_DEG, ARM_PRESETS_BASE,
                     HAND_EXTRA_POSES, HAND_GRIPS, HAND_JOINTS)
@@ -188,6 +187,7 @@ BTN_NEUTRAL_HV = '#d1d5db'
 TROUGH      = '#e5e7eb'
 
 COLOR_FRASCO, COLOR_TUBO, COLOR_AMPOLA = '#ea580c', '#0369a1', '#15803d'
+_OBJ_COLOR = {'frasco': COLOR_FRASCO, 'tubo': COLOR_TUBO, 'ampola': COLOR_AMPOLA}
 _BOX_COLOR = {'box1': 'vermelha', 'box2': 'verde', 'box3': 'azul'}
 
 FONT_TITLE  = ('Segoe UI', 13, 'bold')
@@ -313,8 +313,7 @@ class ManualControlNode(Node):
             name: self.create_client(Trigger, name, callback_group=cb)
             for name in ('/conveyor/retreat', '/conveyor/reset',
                          *(f'/conveyor/spawn_{o}' for o in OBJ_BIN),
-                         *(f'/cell/{what}_{o}' for o in OBJ_BIN
-                           for what in ('approach', 'hover', 'pick')),
+                         '/cell/approach', '/cell/hover', '/cell/pick',
                          '/cell/close_hand', '/cell/deliver', '/cell/go_home',
                          '/cell/next_phase', '/cell/stop')}
         self._cli['/cell/step_by_step'] = self.create_client(
@@ -323,14 +322,10 @@ class ManualControlNode(Node):
             SetParameters, '/grasp_executor/set_parameters', callback_group=cb)
 
         self._conveyor_state: dict = {}
-        self._last_detection: str | None = None
         self._status_q: queue.Queue = queue.Queue()
 
         self.create_subscription(
             String, '/conveyor/status', self._cb_conveyor, 10,
-            callback_group=cb)
-        self.create_subscription(
-            Detection2DArray, '/detected_objects', self._cb_detection, 10,
             callback_group=cb)
         # Executor: último /cell/status, quando chegou, e o que a tela já mostrou
         self._cell: dict = {}
@@ -394,7 +389,7 @@ class ManualControlNode(Node):
         self._sync()
         self._poll_status()
 
-    # Conveyor, executor & detection callbacks (thread do ROS: só guardam)
+    # Conveyor & executor callbacks (thread do ROS: só guardam)
     def _cb_conveyor(self, msg: String):
         try:
             self._conveyor_state = json.loads(msg.data)
@@ -424,16 +419,6 @@ class ManualControlNode(Node):
                 abs(err.get(f'_{f.lower()}_{part}_j01', 0.0))
                 for part in ('proximal', 'distal')) / _MAX_TORQUE_ERR))
             for f in _FINGERS}
-
-    def _cb_detection(self, msg: Detection2DArray):
-        if msg.detections:
-            try:
-                cls = msg.detections[0].results[0].hypothesis.class_id
-                self._last_detection = cls if cls in OBJ_BIN else None
-            except (IndexError, AttributeError):
-                self._last_detection = None
-        else:
-            self._last_detection = None
 
     def _call(self, name: str, pending_msg: str | None = None, request=None):
         """Pede `name` à esteira ou ao executor; a resposta vai para a barra."""
@@ -1101,31 +1086,17 @@ class ManualControlNode(Node):
                  bg=PANEL, fg=TEXT_MUTED).pack(anchor='w', pady=(0, 4))
         for label, command in (
                 ('Home', lambda: self._call('/cell/go_home', 'Indo para Home…')),
+                ('Acima do objeto', lambda: self._call('/cell/approach')),
                 *((label, lambda p=preset: self._move_arm(p))
                   for label, preset in ARM_PRESETS_BASE.items())):
             b = _flat_btn(pad, label, command=command,
                           bg=PANEL, padx=12, pady=7, font=FONT_BODY)
             b.pack(fill='x', pady=2)
 
-        tk.Label(pad, text='ACIMA DO OBJETO', font=FONT_SMALL,
-                 bg=PANEL, fg=TEXT_MUTED).pack(anchor='w', pady=(14, 4))
-        approach_colors = {'frasco': COLOR_FRASCO,
-                           'tubo':   COLOR_TUBO,
-                           'ampola': COLOR_AMPOLA}
-        for obj in ('frasco', 'ampola', 'tubo'):
-            clr = approach_colors[obj]
-            b = tk.Button(
-                pad, text=obj.capitalize(), bg=clr, fg='white',
-                activebackground=_shade(clr, -0.15),
-                activeforeground='white',
-                relief='flat', bd=0, padx=12, pady=6,
-                font=FONT_BODY, cursor='hand2',
-                command=lambda o=obj: self._call(f'/cell/approach_{o}'))
-            b.pack(fill='x', pady=2)
         tk.Label(pad,
-                 text='Home e estes três botões passam pelo executor: a mão '
-                      'vai aberta, por um caminho livre, até cima do objeto '
-                      'que está na estação.',
+                 text='Home e Acima do objeto passam pelo executor: a mão vai '
+                      'aberta, por um caminho livre; o objeto é o que a câmera '
+                      'vê na estação.',
                  font=FONT_SMALL, bg=PANEL, fg=TEXT_MUTED,
                  wraplength=380, justify='left'
                  ).pack(anchor='w', pady=(8, 0))
@@ -1390,9 +1361,9 @@ class ManualControlNode(Node):
         pad2.pack(fill='both', expand=True)
 
         tk.Label(pad2,
-                 text='Pick: a mão desce ao lado do objeto com o polegar para '
-                      'baixo, encosta de lado, fecha os cinco dedos e sobe. '
-                      'Entregar: solta na caixa dele e volta à Home.',
+                 text='Pegar: a câmera diz qual é o objeto da estação e o robô '
+                      'usa a pega dele. Entregar: solta na caixa dele e volta '
+                      'à Home.',
                  font=FONT_SMALL, bg=PANEL, fg=TEXT_DIM,
                  justify='left', wraplength=380
                  ).pack(anchor='w', pady=(0, 10))
@@ -1464,49 +1435,30 @@ class ManualControlNode(Node):
         for event in ('<Return>', '<FocusOut>'):
             spin.bind(event, lambda _e: self._send_descent())
         tk.Label(param_row,
-                 text='(+ mão mais perto da esteira; - mais alta. Padrão: 8 mm)',
+                 text='(+ mão mais baixa, até quase encostar; - mais alta)',
                  font=FONT_SMALL, bg=PANEL, fg=TEXT_MUTED
                  ).pack(side='left', padx=(8, 0))
 
-        # Hover (encosta sem fechar) e fechar depois
+        # Hover (desce sem fechar) e fechar depois
         hover_row = tk.Frame(pad2, bg=PANEL)
         hover_row.pack(fill='x', pady=(0, 8))
-        tk.Label(hover_row, text='Hover (pré-pick):', font=FONT_SMALL,
-                 bg=PANEL, fg=TEXT_DIM).pack(side='left', padx=(0, 6))
-        for obj in ('frasco', 'tubo', 'ampola'):
-            clr = {'frasco': COLOR_FRASCO, 'tubo': COLOR_TUBO,
-                   'ampola': COLOR_AMPOLA}[obj]
-            tk.Button(
-                hover_row, text=obj.capitalize(),
-                bg=clr, fg='white',
-                activebackground=_shade(clr, -0.15),
-                activeforeground='white',
-                relief='flat', bd=0, padx=8, pady=4,
-                font=FONT_SMALL, cursor='hand2',
-                command=lambda o=obj: self._call(f'/cell/hover_{o}')
-            ).pack(side='left', padx=2)
-        tk.Button(
-            hover_row, text='Close (após Hover)',
-            bg=ACCENT_HND, fg='white',
-            activebackground=_shade(ACCENT_HND, -0.15),
-            activeforeground='white',
-            relief='flat', bd=0, padx=8, pady=4,
-            font=FONT_SMALL, cursor='hand2',
-            command=lambda: self._call('/cell/close_hand')
-        ).pack(side='right', padx=2)
+        for label, service in (('Hover (desce sem fechar)', '/cell/hover'),
+                               ('Close (após Hover)', '/cell/close_hand')):
+            _flat_btn(hover_row, label, command=lambda n=service: self._call(n),
+                      bg=PANEL, padx=8, pady=4, font=FONT_SMALL
+                      ).pack(side='left', padx=2, fill='x', expand=True)
 
-        for obj in ('frasco', 'tubo', 'ampola'):
-            clr = {'frasco': COLOR_FRASCO, 'tubo': COLOR_TUBO,
-                   'ampola': COLOR_AMPOLA}[obj]
-            b = tk.Button(
-                pad2, text=f'Pick: {obj.capitalize()}',
-                bg=clr, fg='white',
-                activebackground=_shade(clr, -0.15),
-                activeforeground='white',
-                relief='flat', bd=0, padx=12, pady=8,
-                font=FONT_BODY, cursor='hand2',
-                command=lambda o=obj: self._call(f'/cell/pick_{o}'))
-            b.pack(fill='x', pady=3)
+        # Um botão só: qual é o objeto, e com que pega, o executor decide pela
+        # câmera. A linha acima dele mostra o que será pego.
+        self._seen_lbl = tk.Label(pad2, text='Câmera: —', font=FONT_H,
+                                  bg=PANEL, fg=TEXT_MUTED, anchor='w')
+        self._seen_lbl.pack(fill='x', pady=(4, 2))
+        tk.Button(
+            pad2, text='Pegar', bg=PRIMARY, fg='white',
+            activebackground=PRIMARY_HV, activeforeground='white',
+            relief='flat', bd=0, padx=12, pady=10,
+            font=FONT_H, cursor='hand2',
+            command=lambda: self._call('/cell/pick')).pack(fill='x', pady=3)
 
         tk.Frame(pad2, bg=BORDER, height=1).pack(fill='x', pady=10)
 
@@ -1544,7 +1496,6 @@ class ManualControlNode(Node):
             return v
 
         self._mon_belt = _kv(pad3, 'Esteira (atual)')
-        self._mon_det  = _kv(pad3, 'Detecção câmera')
         self._mon_eci  = _kv(pad3, 'ECI grip ativo')
 
     # ──────────────────────────────────────────────────────── STATUS BAR
@@ -1856,6 +1807,11 @@ class ManualControlNode(Node):
             self._show_hand_command(vals)
             self._schedule_eci_posn(vals)
 
+        seen = cell.get('seen')
+        self._seen_lbl.config(
+            text=(f'Câmera: {seen}  →  {GRIPS[seen].name.replace("_", " ").title()}'
+                  if seen else 'Câmera: nenhum objeto na estação'),
+            fg=_OBJ_COLOR[seen] if seen else TEXT_MUTED)
         self._btn_next_phase.config(
             state='normal' if cell.get('waiting') else 'disabled')
         holding = cell.get('holding')
@@ -1909,10 +1865,6 @@ class ManualControlNode(Node):
                 self._lbl_belt.config(text=f'{obj}' if has else 'vazia')
             if hasattr(self, '_mon_belt'):
                 self._mon_belt.config(text=obj if has else 'vazia')
-
-        det = self._last_detection
-        if hasattr(self, '_mon_det'):
-            self._mon_det.config(text=det if det else 'nenhum')
 
         if hasattr(self, '_eci_grip_lbl'):
             grip_id = self._eci_grip_id

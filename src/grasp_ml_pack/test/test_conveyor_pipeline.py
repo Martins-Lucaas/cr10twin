@@ -2,6 +2,7 @@
 ciclo que falha não a trava, e uma parada do operador a encerra."""
 
 import json
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -11,7 +12,8 @@ rclpy = pytest.importorskip('rclpy')
 from std_msgs.msg import String                         # noqa: E402
 from std_srvs.srv import Trigger                        # noqa: E402
 
-from grasp_ml_pack.conveyor_controller import ConveyorControllerNode    # noqa: E402
+from grasp_ml_pack.collision import PICK_OBJ_BBOX       # noqa: E402
+from grasp_ml_pack.conveyor_controller import _SPAWN_SDF, ConveyorControllerNode    # noqa: E402
 from grasp_ml_pack.pipeline import AutoState, PipelineNode      # noqa: E402
 
 
@@ -42,6 +44,34 @@ def test_a_esteira_traz_os_tres_em_ordem(esteira):
         assert esteira._cb_retreat(None, Trigger.Response()).success
         assert not esteira.estados[-1]['has_object']
     assert esteira.postos == ['frasco', 'tubo', 'ampola', 'frasco']
+
+
+def test_cada_objeto_nasce_com_um_nome_so_dele():
+    """Com o nome do anterior, o Gazebo às vezes apaga o visual do novo junto com
+    o do antigo: ele está lá, e a câmera não o vê."""
+    no, pedidos = ConveyorControllerNode(), []
+
+    def cliente(acao):
+        def call(req):
+            pedidos.append((acao, req.name))
+            r = SimpleNamespace(success=True)
+            return SimpleNamespace(done=lambda: True, result=lambda: r)
+        return SimpleNamespace(wait_for_service=lambda timeout_sec: True, call_async=call)
+
+    no._sim_only, no._spawn_cli, no._delete_cli = True, cliente('põe'), cliente('tira')
+    for obj in ('frasco', 'tubo', 'tubo'):
+        assert no._cb_spawn_specific(obj, None, Trigger.Response()).success
+    (_, a), tira_a, (_, b), tira_b, (_, c) = pedidos
+    assert tira_a == ('tira', a) and tira_b == ('tira', b)
+    assert len({a, b, c}) == 3 and all(n.startswith('pick_object') for n in (a, b, c))
+    no.destroy_node()
+
+
+@pytest.mark.parametrize('obj', list(_SPAWN_SDF))
+def test_as_medidas_do_objeto_sao_as_do_que_nasce_na_esteira(obj):
+    r, h = map(float, re.search(r'<radius>(.+?)</radius><length>(.+?)</length>',
+                                _SPAWN_SDF[obj]).groups())
+    assert PICK_OBJ_BBOX[obj][3:] == pytest.approx((2 * r, 2 * r, h))
 
 
 class Celula:
