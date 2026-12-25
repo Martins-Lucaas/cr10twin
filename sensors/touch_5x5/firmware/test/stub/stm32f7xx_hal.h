@@ -41,7 +41,7 @@ typedef struct { void *Instance; DMA_InitTypeDef Init; } DMA_HandleTypeDef;
 #define DMA_FIFOMODE_DISABLE 0u
 void HAL_DMA_Init(DMA_HandleTypeDef*);
 void HAL_DMA_IRQHandler(DMA_HandleTypeDef*);
-typedef struct { uint32_t Resolution, ScanConvMode, ContinuousConvMode, NbrOfConversion,
+typedef struct { uint32_t ClockPrescaler, Resolution, ScanConvMode, ContinuousConvMode, NbrOfConversion,
   ExternalTrigConv, ExternalTrigConvEdge, DMAContinuousRequests; } ADC_InitTypeDef;
 typedef struct { void *Instance; ADC_InitTypeDef Init; DMA_HandleTypeDef *DMA_Handle; } ADC_HandleTypeDef;
 typedef struct { uint32_t Channel, Rank, SamplingTime; } ADC_ChannelConfTypeDef;
@@ -56,7 +56,8 @@ typedef struct { uint32_t Channel, Rank, SamplingTime; } ADC_ChannelConfTypeDef;
 #define ADC_CHANNEL_4 4u
 #define ADC_CHANNEL_6 6u
 #define ADC_CHANNEL_9 9u
-#define ADC_SAMPLETIME_15CYCLES 0u
+#define ADC_SAMPLETIME_144CYCLES 6u
+#define ADC_CLOCK_SYNC_PCLK_DIV4 1u
 void HAL_ADC_Init(ADC_HandleTypeDef*);
 void HAL_ADC_ConfigChannel(ADC_HandleTypeDef*, ADC_ChannelConfTypeDef*);
 void HAL_ADC_Start_DMA(ADC_HandleTypeDef*, uint32_t*, uint32_t);
@@ -109,5 +110,9 @@ uint32_t __get_PRIMASK(void);
 void __disable_irq(void);
 void __enable_irq(void);
 #define __NOP() do{}while(0)
+#define __DMB() do{}while(0)
+void SCB_EnableICache(void);
+#define DMA_IT_HT 8u
+#define __HAL_DMA_DISABLE_IT(h,i) do{ (void)(h); }while(0)
 #define __HAL_LINKDMA(h,f,d) do{ (h)->f = &(d); }while(0)
 #endif

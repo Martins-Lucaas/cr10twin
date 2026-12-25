@@ -132,7 +132,9 @@ software (chamado a cada frame, muito acima da taxa mínima de uma vez por
 volta). O valor continua sendo microssegundos decimais, então os regex
 `t=(\d+)` do PC seguem casando.
 
-**Fica DESLIGADO por padrão (`TS_64BIT 0`).** `touch_pack_msgs/msg/TouchFrame.msg`
+**Está LIGADO (`TS_64BIT 1`):** a GUI passou a mascarar o valor em 32 bits
+(`_parse_adc_frame`) antes de publicar. O texto abaixo é o motivo histórico de
+ele ter nascido desligado. `touch_pack_msgs/msg/TouchFrame.msg`
 declara `uint32 t_us`, e a GUI republica cada frame ADC nesse campo. O rclpy
 rejeita valor acima de `2^32-1` com `AssertionError` — que
 `palpation_gui._publish_tactile_line` **não captura** (ela trata só
@@ -235,27 +237,6 @@ com ADC < ~3322 (antes ~3709); RA com variação de ~198 counts em 25 ms
 
 ## NÃO corrigido, de propósito
 
-### `select_row()` ignora o parâmetro `row`
-
-```c
-void select_row(uint8_t row) {   // `row` nunca é lido
-    ... escreve row_mask ...
-    row_mask = row5(row_mask);   // roda uma máscara estática
-}
-```
-
-A máscara escrita e o `row_idx` usado para indexar `taxels[]` avançam de forma
-independente. Traçando o boot: `row_mask` começa em `0b11110` (linha 0);
-`select_row(0)` no `main` escreve essa máscara e roda para `0b11101`; a
-primeira ISR chama `select_row(0)` e escreve `0b11101` — **linha 1** — mas
-guarda os dados como linha 0.
-
-Amarrar a máscara a `row` mudaria qual taxel físico responde por cada índice
-do frame 5×5, invalidando a calibração e todas as gravações existentes. É uma
-correção de bancada, com o sensor na mão e um estímulo conhecido, não de
-escrivaninha. `row_masks[ROWS]` está declarado e nunca usado — provavelmente
-era esta a intenção original.
-
 ### Variáveis mortas
 
 `hx711_ready`, `grams`, `last_force_time`, `taxels[].I`, `I_inh` global
@@ -276,7 +257,7 @@ taxa de frames ADC, ou trocar a linha ASCII por binário (25×`uint16` + tempo
 ```
 cd sensors/touch_5x5/firmware
 make check    # sintaxe, -Wall -Wextra, zero avisos
-make test     # 13 grupos contra stubs da HAL em test/stub/
+make test     # 14 grupos contra stubs da HAL em test/stub/
 ```
 
 Cobrem: formatadores decimais (incluindo `UINT64_MAX`), igualdade byte-a-byte
@@ -337,3 +318,50 @@ para ~105 Hz. Os G_CN* não foram tocados.
 
 Drift: o repouso é medido no boot. Em sessão longa, reset sem contato antes
 do run mantém a margem do G_SA.
+
+## [17] ISR do ADC só calcula; texto vai para o laço principal
+
+O frame saía a 1,2 ms = exatamente 6 disparos do TIM6 para 5 linhas. Contando
+instruções do `.elf` num emulador, a ISR da última linha (cuneiformes + texto do
+frame + cópia para o ring) custava 11.581 instruções contra 2.217 das outras.
+Em `-O0` e sem I-cache isso é compatível com mais de 400 µs, o que funde dois
+fins de conversão e perde um disparo por frame. **Causa provável, não medida:
+confirmar no osciloscópio (PB8) ou por `miss=` parado no `STAT`.**
+
+- A ISR copia o frame (ADC, spikes e cuneiformes) para uma fila de 16 posições;
+  `process_frames()` monta as linhas no laço. O protocolo não muda.
+- `#pragma GCC optimize ("O2")` no `main.c`, `SCB_EnableICache()` no boot e
+  interrupção de meia transferência do DMA desligada.
+- Última linha: 11.581 → 3.546 instruções, já com o neurônio de `[18]`.
+- `usb_buffer_write` tem um produtor só, então perdeu a seção crítica: uma
+  rajada não segura mais a ISR.
+- Spikes levam o `t` e o `adc` do frame em que ocorreram, não os do envio.
+- `STAT,drop=,miss=,lost=,t=`: linhas descartadas, disparos não atendidos e
+  frames perdidos por fila cheia.
+- `BASE,v0..v24,t=` a cada 1 s: repouso medido no boot. Valor bem abaixo do
+  habitual = havia contato durante a medição.
+- `select_row(row)` usa mesmo o parâmetro. A ordem física é **a mesma** de antes
+  (há teste): a versão antiga já guardava cada linha no índice certo, porque a
+  máscara escrita na ISR vale para a conversão *seguinte*. `ROWSYNC ERR` saiu:
+  máscara e índice avançavam juntos, então ele não tinha como disparar.
+
+## [18] Neurônios em tempo real: 5 passos de 0,2 ms por frame
+
+Cada neurônio é atualizado uma vez por frame, não a cada disparo. Andava 0,2 ms
+do modelo a cada 1,2 ms reais: 6x mais lento. Agora dá 5 passos por frame de
+1 ms. **As taxas não são comparáveis às das gravações anteriores.**
+
+| Corrente | Antes | Depois |
+| --- | --- | --- |
+| SA, I = 4,8 | 1,7 Hz | 10 Hz |
+| SA, I = 18 | 6,9 Hz | 39 Hz |
+| RA, I = 16 (limiar da zona morta) | 35 Hz | 209 Hz |
+| RA, I = 90 (máximo do deslize em [16]) | 167 Hz | 1000 Hz (satura) |
+
+**Pendente: recalibrar os ganhos**, que foram mantidos. Os limiares de disparo
+em pressão não mudam, mas `G_RA = 16000` agora satura no deslize forte. Para voltar ao
+teto de ~180 Hz de `[16]`, I máximo ≈ 14, ou seja `G_RA` ≈ 2500, o que
+sobe o limiar do RA. Escolher com um run novo.
+
+`tools/sim_neuronios.py` ainda replica o passo antigo (um por frame) e supõe
+1 kHz ao converter para Hz, então as taxas de `[16]` estão ~20% altas.

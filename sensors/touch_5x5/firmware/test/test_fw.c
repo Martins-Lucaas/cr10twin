@@ -5,14 +5,22 @@
 
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 /* ---- implementação dos stubs ---- */
 static GPIO_TypeDef g_a, g_b, g_c, g_f;
 GPIO_TypeDef *GPIOA = &g_a, *GPIOB = &g_b, *GPIOC = &g_c, *GPIOF = &g_f;
 uint32_t stub_tim_counter = 0;
+static uint8_t row_pins = 0;
 
 void HAL_GPIO_Init(GPIO_TypeDef *p, GPIO_InitTypeDef *i) { (void)p;(void)i; }
-void HAL_GPIO_WritePin(GPIO_TypeDef *p, uint16_t n, GPIO_PinState s) { (void)p;(void)n;(void)s; }
+void HAL_GPIO_WritePin(GPIO_TypeDef *p, uint16_t n, GPIO_PinState s) 
+{
+    /* pinos das linhas, na ordem dos bits 0..4 da máscara */
+    int bit = p == GPIOF ? (n == GPIO_PIN_10 ? 0 : n == GPIO_PIN_5 ? 1 : 2)
+            : p == GPIOC ? (n == GPIO_PIN_0 ? 3 : 4) : -1;
+    if (bit >= 0) row_pins = (uint8_t)((row_pins & ~(1u << bit)) | ((unsigned)s << bit));
+}
 GPIO_PinState HAL_GPIO_ReadPin(GPIO_TypeDef *p, uint16_t n) { (void)p;(void)n; return GPIO_PIN_RESET; }
 void HAL_DMA_Init(DMA_HandleTypeDef *h) { (void)h; }
 void HAL_DMA_IRQHandler(DMA_HandleTypeDef *h) { (void)h; }
@@ -27,6 +35,7 @@ void HAL_RCC_ClockConfig(RCC_ClkInitTypeDef *c, uint32_t f) { (void)c;(void)f; }
 void HAL_NVIC_SetPriority(IRQn_Type i, uint32_t a, uint32_t b) { (void)i;(void)a;(void)b; }
 void HAL_NVIC_EnableIRQ(IRQn_Type i) { (void)i; }
 void HAL_Init(void) {}
+void SCB_EnableICache(void) {}
 void HAL_Delay(uint32_t ms) { (void)ms; }
 uint32_t stub_tick = 0;
 uint32_t HAL_GetTick(void) { return stub_tick; }
@@ -92,9 +101,10 @@ static void t_formatters(void)
 /* O ADC deve sair EXATAMENTE como o snprintf antigo produzia. */
 static void t_adc_frame_matches_old_format(void)
 {
+    uint16_t last_adc[NUM_TAXELS];
     usb_setup();
     for (int i = 0; i < NUM_TAXELS; i++) last_adc[i] = (uint16_t)(i * 170 + 3);
-    send_adc_frame(1234567ULL);
+    send_adc_frame(last_adc, 1234567ULL);
     drain_all();
     wire[wire_len] = 0;
 
@@ -230,17 +240,6 @@ static void t_timestamp_never_wraps(void)
 }
 #endif
 
-/* snprintf_len nunca deixa passar um comprimento maior que o buffer. */
-static void t_snprintf_len_clamps(void)
-{
-    char small[8];
-    int raw = snprintf(small, sizeof(small), "%s", "muito-mais-longo-que-8");
-    CHECK(raw > (int)sizeof(small), "premissa: snprintf devolve o tamanho ideal");
-    CHECK(snprintf_len(raw, sizeof(small)) == sizeof(small) - 1, "clamp do snprintf");
-    CHECK(snprintf_len(-1, sizeof(small)) == 0, "erro do snprintf vira 0");
-    printf("[ok] retorno de snprintf clampeado\n");
-}
-
 /* CDC nao configurado: nada sai e nada se perde. */
 static void t_not_configured_keeps_data(void)
 {
@@ -259,7 +258,7 @@ static void t_not_configured_keeps_data(void)
 }
 
 /* append_ts nunca pode escrever fora do buffer, mesmo recebendo o offset mais
- * perigoso que snprintf_len() sabe produzir (cap-1). */
+ * perigoso (cap-1). */
 static void t_append_ts_never_overruns(void)
 {
     char buf[40];
@@ -267,7 +266,6 @@ static void t_append_ts_never_overruns(void)
 
     for (size_t cap = APPEND_TS_MAX; cap < sizeof(buf); cap++) {
         memset(buf, canary, sizeof(buf));
-        /* offset = cap-1: o que snprintf_len devolve quando o snprintf trunca */
         uint16_t out = append_ts(buf, (uint16_t)(cap - 1), (uint16_t)cap,
                                  18446744073709551615ULL);
         CHECK(out <= cap, "append_ts devolveu offset alem do buffer");
@@ -279,29 +277,140 @@ static void t_append_ts_never_overruns(void)
     printf("[ok] append_ts respeita o teto do buffer\n");
 }
 
-/* A mascara de linha desfasada do indice do frame era a unica falha sem
- * sintoma: o 5x5 continuava bem formado, com os taxels rotacionados. */
-static void t_rowsync_is_reported(void)
+/* ---- cadeia ISR -> fila -> texto ---- */
+
+static void fw_reset(void)
 {
     usb_setup();
-    row_mask = 0x1E;
-    select_row(0);                      /* priming: nunca acusa */
-    for (uint8_t r = 0; r < ROWS; r++)  /* em fase: silencio */
-        select_row(r);
-    drain_all();
-    CHECK(wire_len == 0, "acusou desfasagem que nao existe");
-
-    row_mask = row5(row_mask);          /* pula uma posicao = desfasado */
+    fq_head = fq_tail = 0; frames_lost = 0; triggers_missed = 0;
+    base_frames = 0; current_row = 0; last_frame_ts = 0;
+    frame_period_ms = FRAME_PERIOD_MS;
+    memset(&cur_frame, 0, sizeof(cur_frame));
+    memset(adc_base_sum, 0, sizeof(adc_base_sum));
+    memset(I_buffer, 0, sizeof(I_buffer));
+    memset(I_index, 0, sizeof(I_index));
+    memset(template_idx_RA, 0, sizeof(template_idx_RA));
+    memset(template_idx_SA, 0, sizeof(template_idx_SA));
+    for (int i = 0; i < NUM_TAXELS; i++) {
+        taxels[i].v_RA = taxels[i].v_SA = -65.0f;
+        taxels[i].u_RA = taxels[i].u_SA = -13.0f;
+    }
+    CN.v_CN = CNF.v_CNF = CNS.v_CNS = -65.0f;
+    CN.u_CN = CNF.u_CNF = CNS.u_CNS = -13.0f;
+    init_template();
+    tim2_hi = tim2_last = 0; stub_tim_counter = 1000;
     select_row(0);
-    drain_all();
-    wire[wire_len] = 0;
-    CHECK(strstr((char *)wire, "ROWSYNC ERR") != NULL, "desfasagem nao acusada");
+}
 
-    size_t once = wire_len;
-    for (int i = 0; i < 20; i++) select_row(0);
-    drain_all();
-    CHECK(wire_len == once, "ROWSYNC deveria sair UMA vez, nao inundar o ring");
-    printf("[ok] desfasagem de linha e acusada uma vez\n");
+/* Um disparo do ADC: le a linha que os PINOS dizem estar ativa. */
+static void trigger(const uint16_t v[NUM_TAXELS])
+{
+    int row = -1;
+    for (int r = 0; r < ROWS; r++) if (row_pins == row_masks[r]) row = r;
+    CHECK(row >= 0, "os pinos nao selecionam exatamente uma linha");
+    stub_tim_counter += TRIGGER_US;
+    memcpy(adc_buffer, v + row * COLS, sizeof(adc_buffer));
+    HAL_ADC_ConvCpltCallback(&hadc1);
+}
+
+static void frame(const uint16_t v[NUM_TAXELS]) { for (int r = 0; r < ROWS; r++) trigger(v); }
+
+static void rest(uint16_t v[NUM_TAXELS])
+{
+    for (int i = 0; i < NUM_TAXELS; i++) v[i] = (uint16_t)(4000 - i);
+    for (int n = 0; n < BASELINE_FRAMES; n++) { frame(v); fq_tail = fq_head; }
+}
+
+/* A versao antiga rodava uma mascara estatica: a sequencia de pinos nao pode
+ * ter mudado, ou as gravacoes existentes trocariam de taxel. */
+static void t_row_sequence_unchanged(void)
+{
+    uint16_t v[NUM_TAXELS] = {0};
+    uint8_t old = 0x1E;
+    fw_reset();
+    for (int n = 0; n < 12; n++) {
+        CHECK(row_pins == old, "sequencia de linhas mudou");
+        old = (uint8_t)(((old << 1) | (old >> 4)) & 0x1F);
+        trigger(v);
+    }
+    printf("[ok] sequencia de linhas identica a da mascara rotativa antiga\n");
+}
+
+static void t_frame_order_and_base(void)
+{
+    uint16_t v[NUM_TAXELS];
+    fw_reset(); rest(v);
+    for (int i = 0; i < NUM_TAXELS; i++)
+        CHECK(fabsf(adc_base[i] - (float)(4000 - i)) < 0.01f, "repouso por taxel");
+    frame(v);
+    process_frames(); send_base_line(); drain_all(); wire[wire_len] = 0;
+    CHECK(strstr((char *)wire, "ADC,4000,3999,3998,") == (char *)wire, "taxels fora de ordem");
+    CHECK(strstr((char *)wire, "BASE,4000,3999,") != NULL, "linha BASE");
+    CHECK(strstr((char *)wire, "RA,") == NULL && strstr((char *)wire, "SA,") == NULL,
+          "spike em repouso");
+    printf("[ok] frame na ordem dos taxels, BASE correta, repouso sem spike\n");
+}
+
+/* Spike leva o t e o adc do frame em que ocorreu, mesmo com o laco atrasado. */
+static void t_spike_timestamp(void)
+{
+    uint16_t v[NUM_TAXELS];
+    fw_reset(); rest(v);
+    v[7] = 2000;
+    int spikes = 0;
+    for (int n = 0; n < 400; n++) {
+        frame(v);
+        if (n % 8 != 7) continue;           /* laco atende a cada 8 frames */
+        uint32_t a = fq_tail, b = fq_head;
+        Frame copy[8];
+        for (uint32_t k = a; k < b; k++) copy[k - a] = frame_queue[k % FRAME_QUEUE];
+        wire_len = 0; process_frames(); drain_all(); wire[wire_len] = 0;
+        for (uint32_t k = 0; k < b - a; k++) if (copy[k].sa) {
+            char e[64];
+            CHECK(copy[k].sa == 1u << 7, "SA disparou em taxel sem carga");
+            snprintf(e, sizeof(e), "\nSA,idx=7,adc=2000,t=%lu\r\n", (unsigned long)copy[k].t);
+            CHECK(strstr((char *)wire, e) != NULL, "spike sem o t do proprio frame");
+            spikes++;
+        }
+    }
+    CHECK(spikes > 10, "taxel carregado deveria disparar SA");
+    CHECK(frames_lost == 0, "8 frames cabem na fila");
+    printf("[ok] spike carimbado com o t do proprio frame (%d spikes)\n", spikes);
+}
+
+/* A taxa do SA tem de ser a do modelo integrado em tempo real. */
+static void t_neuron_runs_in_real_time(void)
+{
+    uint16_t v[NUM_TAXELS];
+    fw_reset(); rest(v);
+    v[12] = (uint16_t)lroundf(adc_base[12] * 0.85f);        /* Vn = 0,15 */
+    int got = 0, ref = 0;
+    float rv = -65.0f, ru = -13.0f;
+    float I = G_SA * (adc_base[12] - v[12]) / adc_base[12];
+    for (int n = 0; n < 4000; n++) {                        /* 4 s */
+        frame(v);
+        got += (frame_queue[(fq_head - 1) % FRAME_QUEUE].sa >> 12) & 1; fq_tail = fq_head;
+        for (int k = 0; k < 5; k++) ref += izhikevich_step(&rv, &ru, I, A_SA, B_SA, C_SA, D_SA);
+    }
+    CHECK(abs(got - ref) <= 1, "SA fora do tempo real");
+    printf("[ok] SA em tempo real: %.1f Hz (modelo %.1f Hz)\n", got / 4.0, ref / 4.0);
+}
+
+static void t_missed_and_lost_are_reported(void)
+{
+    uint16_t v[NUM_TAXELS];
+    fw_reset(); rest(v);
+    CHECK(triggers_missed == 0, "acusou perda que nao houve");
+    trigger(v); trigger(v);
+    stub_tim_counter += TRIGGER_US;                         /* um disparo perdido */
+    trigger(v); trigger(v); trigger(v);
+    CHECK(triggers_missed == 1, "disparo perdido nao contado");
+    fq_tail = fq_head;
+    for (unsigned n = 0; n < FRAME_QUEUE + 3; n++) frame(v);
+    CHECK(frames_lost == 3, "frames alem da fila deveriam ser contados");
+    send_stat_line(); drain_all(); wire[wire_len] = 0;
+    CHECK(strstr((char *)wire, "STAT,drop=0,miss=1,lost=3,t=") == (char *)wire, "linha STAT");
+    printf("[ok] disparo perdido e fila cheia aparecem no STAT\n");
 }
 
 int main(void)
@@ -314,10 +423,13 @@ int main(void)
     t_never_multiple_of_max_packet();
     t_ring_wraparound();
     t_timestamp_never_wraps();
-    t_snprintf_len_clamps();
     t_not_configured_keeps_data();
     t_append_ts_never_overruns();
-    t_rowsync_is_reported();
+    t_row_sequence_unchanged();
+    t_frame_order_and_base();
+    t_spike_timestamp();
+    t_neuron_runs_in_real_time();
+    t_missed_and_lost_are_reported();
     printf(fails ? "\n%d VERIFICACAO(OES) FALHARAM\n" : "\nTodas as verificacoes passaram\n", fails);
     return fails ? 1 : 0;
 }
