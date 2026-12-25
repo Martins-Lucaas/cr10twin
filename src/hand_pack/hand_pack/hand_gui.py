@@ -1,13 +1,20 @@
+import signal
 import threading
+import time
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
+from sensor_msgs.msg import JointState
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 from builtin_interfaces.msg import Duration
 import tkinter as tk
 from tkinter import ttk
 
+from touch_pack.constants import ECI_POSN_CLOSED, ECI_POSN_OPEN
+
 try:
-    from covvi_interfaces.srv import SetDigitPosn
+    from covvi_interfaces.msg import DigitPosnAllMsg
+    from covvi_interfaces.srv import SetDigitPosn, SetRealtimeCfg
     COVVI_AVAILABLE = True
 except ImportError:
     COVVI_AVAILABLE = False
@@ -61,13 +68,31 @@ def _slider_to_rad(j: str, slider_val: float) -> float:
     return MIN_RAD[j] + (slider_val / HAND_SLIDER_MAX) * (MAX_RAD[j] - MIN_RAD[j])
 
 
+def _slider_to_eci(j: str, slider_val: float) -> int:
+    """0-100 % na contagem do SetDigitPosn (~47 aberto, ~198 fechado)."""
+    lo, hi = ECI_POSN_OPEN[j], ECI_POSN_CLOSED[j]
+    return round(lo + slider_val / HAND_SLIDER_MAX * (hi - lo))
+
+
+def _pct(valor: float, aberto: float, fechado: float) -> float:
+    """Posição medida -> 0-100 do slider."""
+    return max(0.0, min(HAND_SLIDER_MAX,
+                        (valor - aberto) / (fechado - aberto) * HAND_SLIDER_MAX))
+
+
 class HandControlGUI(Node):
     def __init__(self):
         super().__init__('hand_control_gui')
         self.sim_pub = self.create_publisher(
             JointTrajectory, '/hand_position_controller/joint_trajectory', 10)
         self.real_client = None
+        # Posição medida (0-100 por dedo) do simulador e da mão real.
+        self._no_sim, self._na_real = {}, {}
+        self._livre_em = 0.0    # fim do último comando desta tela
+        self._base = {}         # onde cada dedo parou depois dele
+        self.create_subscription(JointState, '/joint_states', self._on_joint_state, 10)
         self._build_ui()
+        self._sync()
 
     # ------------------------------------------------------------------ UI --
     def _build_ui(self):
@@ -99,7 +124,8 @@ class HandControlGUI(Node):
             tk.Label(f, text=f'{joint}:', width=8, anchor='w').pack(side=tk.LEFT)
             s = tk.Scale(f, from_=0, to=HAND_SLIDER_MAX, resolution=1,
                          orient=tk.HORIZONTAL,
-                         command=lambda _: self._on_change())
+                         command=lambda v, jn=joint: self._on_change(jn, v))
+            s.posto = 0.0
             s.pack(side=tk.LEFT, fill='x', expand=True)
             self.sliders[joint] = s
 
@@ -147,28 +173,80 @@ class HandControlGUI(Node):
             self._set_status('covvi_interfaces não instalado', 'red')
             return
         ns = self.ns_var.get().rstrip('/')
+        self._na_real, self._base = {}, {}
         self.real_client = self.create_client(SetDigitPosn, f'{ns}/SetDigitPosn')
+        self._cfg_client = self.create_client(SetRealtimeCfg, f'{ns}/SetRealtimeCfg')
+        self._posn_sub = self.create_subscription(
+            DigitPosnAllMsg, f'{ns}/DigitPosnAllMsg', self._on_real_posn, 10)
         self._ns = ns
         self.conn_btn.config(text='Desconectar Mão Real', bg='#f44336')
         self._set_status(f'Conectando a {ns}...', 'orange')
-        threading.Thread(target=self._wait_service, daemon=True).start()
+        self._espera_posicao(time.monotonic() + 5.0, False)
 
-    def _wait_service(self):
-        ok = self.real_client.wait_for_service(timeout_sec=5.0)
-        msg = f'Conectada: {self._ns}' if ok else 'Serviço não encontrado'
-        color = 'green' if ok else 'red'
-        self.root.after(0, lambda: self._set_status(msg, color))
+    def _espera_posicao(self, fim, pedido):
+        """A mão real só recebe comando depois de dizer onde estão os dedos."""
+        if self.real_client is None:
+            return
+        if self._na_real:
+            self._set_status(f'Conectada: {self._ns}', 'green')
+            return
+        if not pedido and self._cfg_client.service_is_ready():
+            self._cfg_client.call_async(SetRealtimeCfg.Request(
+                digit_posn=True, digit_status=True, digit_touch=True,
+                environmental=True, orientation=True))
+            pedido = True
+        if time.monotonic() > fim:
+            self._disconnect()
+            self._set_status('A mão não informou a posição dos dedos' if pedido
+                             else 'Serviço não encontrado', 'red')
+            return
+        self.root.after(100, self._espera_posicao, fim, pedido)
 
     def _disconnect(self):
+        self.destroy_subscription(self._posn_sub)
         self.real_client = None
+        self._base = {}
         self.conn_btn.config(text='Conectar Mão Real', bg='#4CAF50')
         self._set_status('Mão real: desconectada', 'gray')
 
     def _set_status(self, msg, color):
         self.status_lbl.config(text=msg, fg=color)
 
+    # ---------------------------------------------------- posição medida --
+    def _on_joint_state(self, msg):
+        self._no_sim = {n: _pct(p, MIN_RAD[n], MAX_RAD[n])
+                        for n, p in zip(msg.name, msg.position) if n in MAIN_JOINTS}
+
+    def _on_real_posn(self, msg):
+        self._na_real = {j: _pct(getattr(msg, f'{j.lower()}_pos'),
+                                 ECI_POSN_OPEN[j], ECI_POSN_CLOSED[j]) for j in MAIN_JOINTS}
+
+    def _sync(self):
+        """Os sliders seguem os dedos que outro programa moveu: o toque em um
+        deles não pode mandar os outros cinco para uma posição velha. O dedo que
+        parou num objeto não se mexe, e o comando dele continua valendo."""
+        if not rclpy.ok():
+            self.root.destroy()
+            return
+        medido = self._no_sim if self.real_client is None else self._na_real
+        if time.monotonic() <= self._livre_em:
+            self._base = dict(medido)
+        else:
+            for j, v in medido.items():
+                if abs(v - self._base.get(j, -99.0)) > 1.0:
+                    self._base[j] = v
+                    self.sliders[j].set(v)
+                    self.sliders[j].posto = self.sliders[j].get()
+        self.root.after(200, self._sync)
+
     # ----------------------------------------------------------- control --
-    def _on_change(self):
+    def _on_change(self, joint, val):
+        s = self.sliders[joint]
+        # O Tk chama isto também para o valor que o programa pôs, e atrasado.
+        if float(val) == s.posto:
+            return
+        s.posto = None
+        self._livre_em = time.monotonic() + self.time_sl.get() + 1.0
         self._publish_sim()
         if self.real_client is not None:
             self._send_real()
@@ -195,16 +273,12 @@ class HandControlGUI(Node):
         self.sim_pub.publish(msg)
 
     def _send_real(self):
-        if not COVVI_AVAILABLE or self.real_client is None:
+        if not self._na_real:
             return
         req = SetDigitPosn.Request()
         req.speed.value = self.speed_sl.get()
-        req.thumb  = int(self.sliders['Thumb'].get())
-        req.index  = int(self.sliders['Index'].get())
-        req.middle = int(self.sliders['Middle'].get())
-        req.ring   = int(self.sliders['Ring'].get())
-        req.little = int(self.sliders['Little'].get())
-        req.rotate = int(self.sliders['Rotate'].get())
+        for j in MAIN_JOINTS:
+            setattr(req, j.lower(), _slider_to_eci(j, self.sliders[j].get()))
         fut = self.real_client.call_async(req)
         fut.add_done_callback(lambda f: self._on_real_resp(f))
 
@@ -215,13 +289,22 @@ class HandControlGUI(Node):
             self.get_logger().warn(f'Real hand error: {e}')
 
 
+def _spin(node):
+    try:
+        rclpy.spin(node)
+    except ExternalShutdownException:
+        pass
+
+
 def main(args=None):
     rclpy.init(args=args)
     node = HandControlGUI()
-    thread = threading.Thread(target=rclpy.spin, args=(node,), daemon=True)
+    signal.signal(signal.SIGINT, lambda *_: node.root.quit())
+    thread = threading.Thread(target=_spin, args=(node,), daemon=True)
     thread.start()
     node.root.mainloop()
-    rclpy.shutdown()
+    rclpy.try_shutdown()
+    thread.join()       # sair com o DDS ainda girando aborta o processo
 
 
 if __name__ == '__main__':

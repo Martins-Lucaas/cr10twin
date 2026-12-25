@@ -8,6 +8,8 @@ from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch_ros.actions import Node
 
+from hand_pack.urdf_helpers import clamp_hand_joint_limits
+
 
 def _build_gazebo_urdf():
     hand_pack_share = get_package_share_directory('hand_pack')
@@ -64,6 +66,9 @@ def _build_gazebo_urdf():
     hand_body = hand_body.replace(
         '<ros2_control name="GazeboSystem"',
         '<ros2_control name="HandGazeboSystem"')
+
+    # Mesmos limites das outras células: 0,08/0,12 a 1,0 rad nos drivers.
+    hand_body = clamp_hand_joint_limits(hand_body)
 
     # Disable gravity and self-collision for every hand link so the physics
     # solver never accumulates forces between control cycles.

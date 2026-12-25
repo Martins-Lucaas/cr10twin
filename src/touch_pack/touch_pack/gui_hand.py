@@ -169,7 +169,7 @@ class HandMixin:
         if self._hand_mirror_active or not self._eci_enabled or self._eci_msg is None:
             return
         # 1) Pede ao driver para emitir digit_posn em realtime (preservando os
-        #    streams que o driver já liga no startup: digit_touch/env/orient).
+        #    streams que o driver já liga no startup: touch/status/env/orient).
         cli = self._cli_eci_realtime
         if cli is None or not cli.service_is_ready():
             if attempt < 20:
@@ -183,6 +183,7 @@ class HandMixin:
         try:
             req = self._eci_srv.SetRealtimeCfg.Request()
             req.digit_posn    = True
+            req.digit_status  = True
             req.digit_touch   = True
             req.environmental = True
             req.orientation   = True

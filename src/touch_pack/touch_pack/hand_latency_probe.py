@@ -157,9 +157,10 @@ class HandLatencyProbe(Node):
                     'da mão está rodando? (a mão real precisa estar ligada)')
                 return False
             # Preserva os streams que o driver já liga no startup — desligar
-            # digit_touch/env/orient aqui quebraria a GUI rodando em paralelo.
+            # touch/status/env/orient aqui quebraria a GUI rodando em paralelo.
             req = eci_srv.SetRealtimeCfg.Request()
             req.digit_posn = True
+            req.digit_status = True
             req.digit_touch = True
             req.environmental = True
             req.orientation = True

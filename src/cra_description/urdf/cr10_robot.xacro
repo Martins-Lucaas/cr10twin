@@ -377,7 +377,7 @@
 
   <!-- ===== Gazebo material overrides — body links ===== -->
   <gazebo reference="base_link">
-    <gravity>false</gravity><selfCollide>true</selfCollide>
+    <gravity>false</gravity><selfCollide>false</selfCollide>
     <visual><material>
       <ambient>0.900 0.900 0.900 1</ambient>
       <diffuse>0.745 0.745 0.745 1</diffuse>
@@ -385,7 +385,7 @@
     </material></visual>
   </gazebo>
   <gazebo reference="Link1">
-    <gravity>false</gravity><selfCollide>true</selfCollide>
+    <gravity>false</gravity><selfCollide>false</selfCollide>
     <visual><material>
       <ambient>0.900 0.900 0.900 1</ambient>
       <diffuse>0.745 0.745 0.745 1</diffuse>
@@ -393,7 +393,7 @@
     </material></visual>
   </gazebo>
   <gazebo reference="Link2">
-    <gravity>false</gravity><selfCollide>true</selfCollide>
+    <gravity>false</gravity><selfCollide>false</selfCollide>
     <visual><material>
       <ambient>0.900 0.900 0.900 1</ambient>
       <diffuse>0.745 0.745 0.745 1</diffuse>
@@ -401,7 +401,7 @@
     </material></visual>
   </gazebo>
   <gazebo reference="Link3">
-    <gravity>false</gravity><selfCollide>true</selfCollide>
+    <gravity>false</gravity><selfCollide>false</selfCollide>
     <visual><material>
       <ambient>0.900 0.900 0.900 1</ambient>
       <diffuse>0.745 0.745 0.745 1</diffuse>
@@ -409,7 +409,7 @@
     </material></visual>
   </gazebo>
   <gazebo reference="Link4">
-    <gravity>false</gravity><selfCollide>true</selfCollide>
+    <gravity>false</gravity><selfCollide>false</selfCollide>
     <visual><material>
       <ambient>0.900 0.900 0.900 1</ambient>
       <diffuse>0.745 0.745 0.745 1</diffuse>
@@ -417,7 +417,7 @@
     </material></visual>
   </gazebo>
   <gazebo reference="Link5">
-    <gravity>false</gravity><selfCollide>true</selfCollide>
+    <gravity>false</gravity><selfCollide>false</selfCollide>
     <visual><material>
       <ambient>0.900 0.900 0.900 1</ambient>
       <diffuse>0.745 0.745 0.745 1</diffuse>
@@ -425,7 +425,7 @@
     </material></visual>
   </gazebo>
   <gazebo reference="Link6">
-    <gravity>false</gravity><selfCollide>true</selfCollide>
+    <gravity>false</gravity><selfCollide>false</selfCollide>
     <visual><material>
       <ambient>0.900 0.900 0.900 1</ambient>
       <diffuse>0.745 0.745 0.745 1</diffuse>

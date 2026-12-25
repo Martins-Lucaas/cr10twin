@@ -36,12 +36,12 @@ def _build_combined_urdf():
     hand_body = hand_body.replace('"base_link"', '"hand_base_link"')
 
     # Fixed coupling joint: CR10 Link6 → COVVI hand_base_link Link6 Z axis =
-    # flange axis (pointing outward).
+    # flange axis (pointing outward). 55,46 mm: o acoplador PecasProtese.
     coupling_joint = """
   <joint name="hand_coupling" type="fixed">
     <parent link="Link6"/>
     <child link="hand_base_link"/>
-    <origin xyz="0 0 0" rpy="1.5708 0 0"/>
+    <origin xyz="0 0 0.05546" rpy="1.5708 0 0"/>
   </joint>
 """
 

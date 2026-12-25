@@ -1,8 +1,10 @@
 import math
 import re
+import signal
 import threading
 import time
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from sensor_msgs.msg import JointState
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
@@ -86,30 +88,13 @@ ARM_LIMITS_DEG = {
     'joint6': (-360, 360),
 }
 
-# Arm preset poses  {label: {joint: degrees}}
+# Arm preset poses  {label: {joint: degrees}}. Em zero o CR10 fica de pé.
 ARM_PRESETS = {
-    'Home':     {j: 0   for j in ARM_JOINTS},
-    'Vertical': {'joint1': 0, 'joint2': -90, 'joint3': 0,
-                 'joint4': 0, 'joint5': 90, 'joint6': 0},
-    'Estendido': {'joint1': 0, 'joint2': 0, 'joint3': -90,
-                  'joint4': 0, 'joint5': 0, 'joint6': 0},
-}
-
-# Poses de pick — ângulos em graus calculados via IK do grasp_ml_pack para
-# os 3 objetos farmacêuticos na estação de pick (x=0.75, y=0).
-PICK_POSES = {
-    'Pick Frasco (z=0.866)': {
-        'joint1': +23.5, 'joint2': -16.6, 'joint3': -83.2,
-        'joint4': -80.2, 'joint5': +23.5, 'joint6':  +0.0,
-    },
-    'Pick Tubo (z=0.896)': {
-        'joint1': +23.5, 'joint2': -16.2, 'joint3': -80.7,
-        'joint4': -83.1, 'joint5': +23.5, 'joint6':  +0.0,
-    },
-    'Pick Ampola (z=0.851)': {
-        'joint1': +23.6, 'joint2': -16.8, 'joint3': -84.5,
-        'joint4': -78.7, 'joint5': +23.3, 'joint6':  +0.2,
-    },
+    'Home (de pé)': {j: 0   for j in ARM_JOINTS},
+    'Horizontal': {'joint1': 0, 'joint2': -90, 'joint3': 0,
+                   'joint4': 0, 'joint5': 90, 'joint6': 0},
+    'Cotovelo 90°': {'joint1': 0, 'joint2': 0, 'joint3': -90,
+                     'joint4': 0, 'joint5': 0, 'joint6': 0},
 }
 
 # Configurações de grasp da mão COVVI — definidas como FRAÇÕES do cap
@@ -217,6 +202,10 @@ class CombinedControlGUI(Node):
         # /joint_states e consultada pelo `_grasp_with_contact_detection`
         # para detectar dedos bloqueados pelo objeto.
         self._latest_hand_pos: dict[str, float] = {}
+        self._latest_arm_pos: dict[str, float] = {}
+        self._arm_alvo = None    # graus por junta; None até o primeiro /joint_states
+        self._livre_em = 0.0     # fim do último comando desta tela
+        self._base = {}          # onde cada dedo parou depois dele (0-100)
         self._latest_lock = threading.Lock()
         self._grasp_busy = False  # bloqueia novos grips enquanto rampa anda
         self.create_subscription(
@@ -224,6 +213,7 @@ class CombinedControlGUI(Node):
 
         self._build_ui()
         self._ready = True  # UI ready — user interactions may now publish
+        self._sync()
 
     # ------------------------------------------------------------------ UI --
     def _build_ui(self):
@@ -349,7 +339,7 @@ class CombinedControlGUI(Node):
                 highlightthickness=0,
                 command=lambda v, lbl=val_lbl, jn=j: self._arm_changed(v, lbl, jn),
             )
-            sl.set(0)
+            self._poe(sl, 0)
             sl.pack(side='left', fill='x', expand=True)
             self.arm_sliders[j] = sl
             self.arm_labels[j]  = val_lbl
@@ -367,52 +357,70 @@ class CombinedControlGUI(Node):
                 command=lambda p=preset: self._arm_apply_preset(p),
             ).pack(side='left', padx=3)
 
-        # Poses de pick — verifica alinhamento antes de operar a célula.
-        sep = tk.Label(body, text='—— Poses de Pick ——',
-                       font=('Arial', 9, 'italic'),
-                       bg=PANEL_BG, fg=TEXT_DIM)
-        sep.pack(fill='x', pady=(8, 2))
-        pick_row = tk.Frame(body, bg=PANEL_BG)
-        pick_row.pack(fill='x', pady=(0, 2))
-        for label, pose in PICK_POSES.items():
-            tk.Button(
-                pick_row, text=label,
-                bg='#5d4037', fg='white',
-                activebackground='#795548', activeforeground='white',
-                relief='flat', padx=8, pady=5,
-                font=('Arial', 9, 'bold'),
-                command=lambda p=pose: self._arm_apply_preset(p),
-            ).pack(side='left', padx=3, fill='x', expand=True)
+    # ------------------------------------------------- sliders x juntas --
+    @staticmethod
+    def _poe(sl, val):
+        """Move o slider sem comandar nada. O Tk chama o `command` depois,
+        quando fica ocioso: é pelo valor que o callback o reconhece."""
+        sl.set(val)
+        sl.posto = sl.get()
 
-    def _arm_changed(self, val, lbl, _joint):
+    @staticmethod
+    def _do_operador(sl, val) -> bool:
+        if float(val) == sl.posto:
+            return False
+        sl.posto = None
+        return True
+
+    def _sync(self):
+        """Fora de um comando desta tela, os sliders seguem as juntas: o toque
+        em um deles não pode mandar as outras para uma posição velha. O dedo que
+        parou num objeto não se mexe, e o comando dele continua valendo."""
+        if not rclpy.ok():
+            self.root.destroy()
+            return
+        with self._latest_lock:
+            arm = {j: math.degrees(v) for j, v in self._latest_arm_pos.items()}
+            hand = {j: _rad_to_slider(j, v) for j, v in self._latest_hand_pos.items()}
+        self.sim_lbl.config(text='● Conectado ao Simulador  |  Movimento apenas via GUI' if arm
+                            else '○ Sem /joint_states: esperando o simulador para comandar')
+        if self._grasp_busy:
+            self._base = {}      # a rampa decide onde os dedos param: siga-os depois
+        elif time.monotonic() <= self._livre_em:
+            self._base = hand
+        else:
+            if arm and (self._arm_alvo is None or any(
+                    abs(self._arm_alvo[j] - v) > 1.0 for j, v in arm.items())):
+                self._arm_alvo = arm
+                for j, v in arm.items():
+                    self._poe(self.arm_sliders[j], v)
+            for j, v in hand.items():
+                if abs(self._base.get(j, -99) - v) > 1:
+                    self._base[j] = v
+                    self._poe(self.hand_sliders[j], v)
+        self.root.after(200, self._sync)
+
+    def _arm_changed(self, val, lbl, joint):
         lbl.config(text=f'{int(float(val)):5d}°')
-        self._publish_arm()
+        if self._do_operador(self.arm_sliders[joint], val) and self._arm_alvo:
+            self._arm_alvo[joint] = float(val)
+            self._publish_arm()
 
     def _arm_apply_preset(self, preset):
-        # Atualiza os sliders SEM disparar callbacks individuais (que
-        # poderiam publicar 6 trajetórias separadas e gerar trancos).
+        if self._arm_alvo is None:
+            return
         for j, deg in preset.items():
-            sl = self.arm_sliders[j]
-            sl.config(command=lambda v: None)   # mute callback
-            sl.set(deg)
-            self.arm_labels[j].config(text=f'{int(deg):5d}°')
-        # Reata callbacks normais
-        for j in preset.keys():
-            sl = self.arm_sliders[j]
-            lbl = self.arm_labels[j]
-            sl.config(command=lambda v, lbl=lbl, jn=j: self._arm_changed(v, lbl, jn))
-        # Publica trajetória única
+            self._arm_alvo[j] = float(deg)
+            self._poe(self.arm_sliders[j], deg)
         self._publish_arm()
 
     def _publish_arm(self):
-        if not self._ready:
-            return
         msg = JointTrajectory()
         msg.joint_names = list(ARM_JOINTS)
         pt = JointTrajectoryPoint()
-        pt.positions = [
-            math.radians(self.arm_sliders[j].get()) for j in ARM_JOINTS]
+        pt.positions = [math.radians(self._arm_alvo[j]) for j in ARM_JOINTS]
         dur = self.time_sl.get()
+        self._livre_em = time.monotonic() + dur + 1.0
         pt.time_from_start = Duration(sec=int(dur),
                                       nanosec=int((dur % 1) * 1e9))
         msg.points.append(pt)
@@ -465,7 +473,7 @@ class CombinedControlGUI(Node):
                 highlightthickness=0,
                 command=lambda v, lbl=val_lbl, jn=j: self._hand_changed(v, lbl, jn),
             )
-            sl.set(0)
+            self._poe(sl, 0)
             sl.pack(side='left', fill='x', expand=True)
             self.hand_sliders[j] = sl
             self.hand_labels[j]  = val_lbl
@@ -518,9 +526,10 @@ class CombinedControlGUI(Node):
                 command=lambda v=vals, lab=label: self._hand_apply_grip(v, lab),
             ).pack(side='left', padx=2, fill='x', expand=True)
 
-    def _hand_changed(self, val, lbl, _joint):
+    def _hand_changed(self, val, lbl, joint):
         lbl.config(text=f'{int(float(val)):4d}')
-        self._publish_hand()
+        if self._do_operador(self.hand_sliders[joint], val):
+            self._publish_hand()
 
     def _hand_preset(self, value):
         """Set all sliders to `value`. Para fechamento (value > 0) usa
@@ -528,7 +537,8 @@ class CombinedControlGUI(Node):
         if value <= 0:
             # Abertura: comando direto, rápido — não há ejeção a temer.
             for sl in self.hand_sliders.values():
-                sl.set(value)
+                self._poe(sl, value)
+            self._publish_hand()
             return
         # Fechamento: aplica via thread com contact-detection
         target = {j: value for j in HAND_JOINTS}
@@ -542,14 +552,7 @@ class CombinedControlGUI(Node):
         # Atualiza sliders visualmente para o target ANTES do fechamento
         # (feedback de "qual configuração foi pedida").
         for j, v in vals.items():
-            sl = self.hand_sliders[j]
-            sl.config(command=lambda val: None)
-            sl.set(v)
-            self.hand_labels[j].config(text=f'{int(v):4d}')
-        for j in vals.keys():
-            sl = self.hand_sliders[j]
-            lbl = self.hand_labels[j]
-            sl.config(command=lambda v, lbl=lbl, jn=j: self._hand_changed(v, lbl, jn))
+            self._poe(self.hand_sliders[j], v)
         self._start_contact_grasp(dict(vals),
                                   obj_class=_grip_label_to_obj(label))
 
@@ -568,11 +571,13 @@ class CombinedControlGUI(Node):
 
     # ---------------------------- /joint_states callback -----------------
     def _on_joint_state(self, msg: JointState):
-        """Captura posição atual das 6 juntas primárias da mão."""
+        """Captura posição atual do braço e das 6 juntas primárias da mão."""
         with self._latest_lock:
             for name, pos in zip(msg.name, msg.position):
                 if name in HAND_JOINTS:
                     self._latest_hand_pos[name] = float(pos)
+                elif name in ARM_JOINTS:
+                    self._latest_arm_pos[name] = float(pos)
 
     def _read_hand_pos(self) -> dict:
         with self._latest_lock:
@@ -700,25 +705,8 @@ class CombinedControlGUI(Node):
 
                 step_i += 1
                 time.sleep(self._GRASP_STEP_DT)
-
-            # 5. Atualiza sliders da GUI para refletirem o estado final
-            # (alguns dedos podem ter parado antes do target).
-            self._sync_sliders_to_rad(commanded)
         finally:
             self._grasp_busy = False
-
-    def _sync_sliders_to_rad(self, rad: dict) -> None:
-        """Reflete posições reais (em rad) nos sliders da GUI."""
-        for j in HAND_JOINTS:
-            sl = self.hand_sliders.get(j)
-            if sl is None:
-                continue
-            slider_val = _rad_to_slider(j, rad[j])
-            sl.config(command=lambda val: None)
-            sl.set(slider_val)
-            self.hand_labels[j].config(text=f'{int(slider_val):4d}')
-            sl.config(command=lambda v, lbl=self.hand_labels[j], jn=j:
-                       self._hand_changed(v, lbl, jn))
 
     def _publish_hand(self):
         if not self._ready:
@@ -740,6 +728,7 @@ class CombinedControlGUI(Node):
         pt = JointTrajectoryPoint()
         pt.positions = positions
         dur = self.time_sl.get()
+        self._livre_em = time.monotonic() + dur + 1.0
         pt.time_from_start = Duration(sec=int(dur),
                                       nanosec=int((dur % 1) * 1e9))
         msg.points.append(pt)
@@ -748,12 +737,11 @@ class CombinedControlGUI(Node):
     def _build_statusbar(self):
         bar = tk.Frame(self.root, bg=HEADER_BG, height=24)
         bar.pack(fill='x', side='bottom')
-        tk.Label(
-            bar,
-            text='● Conectado ao Simulador  |  Movimento apenas via GUI',
-            font=('Arial', 8), bg=HEADER_BG, fg=TEXT_DIM,
+        self.sim_lbl = tk.Label(
+            bar, font=('Arial', 8), bg=HEADER_BG, fg=TEXT_DIM,
             pady=4, padx=10,
-        ).pack(side='left')
+        )
+        self.sim_lbl.pack(side='left')
         tk.Label(
             bar,
             text='CR10 (6 juntas)  +  COVVI (6 dedos)',
@@ -762,13 +750,22 @@ class CombinedControlGUI(Node):
         ).pack(side='right')
 
 
+def _spin(node):
+    try:
+        rclpy.spin(node)
+    except ExternalShutdownException:
+        pass
+
+
 def main(args=None):
     rclpy.init(args=args)
     node = CombinedControlGUI()
-    thread = threading.Thread(target=rclpy.spin, args=(node,), daemon=True)
+    signal.signal(signal.SIGINT, lambda *_: node.root.quit())
+    thread = threading.Thread(target=_spin, args=(node,), daemon=True)
     thread.start()
     node.root.mainloop()
-    rclpy.shutdown()
+    rclpy.try_shutdown()
+    thread.join()       # sair com o DDS ainda girando aborta o processo
 
 
 if __name__ == '__main__':

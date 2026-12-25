@@ -7,7 +7,7 @@ Support package for the **COVVI Hand** — it holds the combined CR10 + COVVI UR
   <img src="../../images/simulacao/covvi_hand_rviz_joints_closed.png" width="32%" alt="COVVI hand in RViz — fingers closed"/>
   <img src="../../images/gui/gui_hand_tab_with_rviz.png" width="32%" alt="COVVI hand control GUI next to RViz"/>
 </p>
-<p align="center"><em>Combined CR10 + COVVI URDF (31 joints: 6 primary + 25 <em>mimic</em>) in RViz — fingers open and closed — and the hand control GUI.</em></p>
+<p align="center"><em>Combined CR10 + COVVI URDF (32 hand joints: 6 primary + 26 <em>mimic</em>) in RViz — fingers open and closed — and the hand control GUI.</em></p>
 
 <p align="center">
   <img src="../../images/fotos/covvi_hand_product_photo.jpg" width="38%" alt="Product photo of the COVVI Hand prosthetic hand"/>
@@ -22,7 +22,8 @@ Support package for the **COVVI Hand** — it holds the combined CR10 + COVVI UR
 ```
 hand_pack/
 ├── urdf/
-│   └── linear_covvi_hand_gazebo.urdf   Full COVVI hand URDF (31 joints: 6 primary + 25 mimic)
+│   ├── linear_meshes/                  COVVI hand STLs
+│   └── linear_covvi_hand_gazebo.urdf   Full COVVI hand URDF (32 joints: 6 primary + 26 mimic)
 ├── config/
 │   └── cr10_covvi_controllers.yaml     ros2_control for hand mode: arm JTC + hand JTC
 ├── launch/
@@ -30,11 +31,11 @@ hand_pack/
 │   ├── cr10_covvi_rviz.launch.py       CR10 + COVVI in RViz (visualization only)
 │   ├── hand_gazebo.launch.py           COVVI hand alone in Gazebo
 │   ├── display.launch.py               URDF display with joint_state_publisher_gui
-│   └── spawn_hand.launch.xml           Spawn the hand into an already running Gazebo
+│   └── spawn_hand.launch.xml           hand_gazebo.launch.py + the hand_gui sliders
 ├── hand_pack/
 │   ├── urdf_helpers.py                 URDF post-processing functions (limits, skin, collision)
 │   └── ...
-└── meshes/                             COVVI hand STLs and meshes
+└── worlds/                             base_hand.world, factory.world
 ```
 
 ---
@@ -66,7 +67,7 @@ ros2 launch hand_pack hand_gazebo.launch.py
 # URDF viewer with joint sliders (development)
 ros2 launch hand_pack display.launch.py
 
-# Spawn the hand into an already running Gazebo
+# COVVI hand alone in Gazebo + the hand_gui sliders
 ros2 launch hand_pack spawn_hand.launch.xml
 ```
 
@@ -74,7 +75,7 @@ ros2 launch hand_pack spawn_hand.launch.xml
   <img src="../../images/simulacao/covvi_hand_rviz_collision_mesh.png" width="47%" alt="RViz showing the combined CR10 + COVVI model driven by the joint_state_publisher_gui sliders"/>
   <img src="../../images/simulacao/covvi_hand_blender_collision_scene.png" width="47%" alt="Gazebo factory.world with the CR10 and the COVVI hand above crates and a cylinder"/>
 </p>
-<p align="center"><em>Left: <code>cr10_covvi_rviz.launch.py</code> — the combined model driven straight from <code>joint_state_publisher_gui</code>. Right: <code>hand_gazebo.launch.py</code> in <code>worlds/factory.world</code>.</em></p>
+<p align="center"><em>Left: <code>cr10_covvi_rviz.launch.py</code> — the combined model driven straight from <code>joint_state_publisher_gui</code>. Right: the CR10 + COVVI cell in <code>worlds/factory.world</code>.</em></p>
 
 ### Executables
 
@@ -132,9 +133,9 @@ Two JTCs are active in `hand` mode:
 | Controller | Type | Joints |
 |---|---|---|
 | `cr10_group_controller` | `JointTrajectoryController` | joint1–joint6 |
-| `hand_position_controller` | `JointTrajectoryController` | 6 primary + 22 mimic (28 total) |
+| `hand_position_controller` | `JointTrajectoryController` | 6 primary + 26 mimic (32 total) |
 
-Update rate: 250 Hz. `allow_partial_joints_goal: true` on the hand controller — this allows sending only the 6 drivers without the mimic joints.
+Update rate: 250 Hz. The hand controller moves each of the 32 joints on its own: a goal with only the 6 drivers leaves the phalanges where they are. Send all 32 (the two GUIs do it with the `MIMIC_JOINTS` table).
 
 ---
 

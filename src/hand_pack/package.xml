@@ -15,6 +15,8 @@
   <depend>robot_state_publisher</depend>
   <depend>rviz2</depend>
   <depend>joint_state_publisher</depend>
+  <exec_depend>joint_state_publisher_gui</exec_depend>
+  <exec_depend>cra_description</exec_depend>
 
   <!-- Deps de runtime importadas e antes não declaradas (ver a nota
        equivalente em touch_pack/package.xml). -->

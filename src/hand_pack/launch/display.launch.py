@@ -11,7 +11,7 @@ def generate_launch_description():
     
     # 2. Caminho exato para o seu novo arquivo URDF
     pkg_path = get_package_share_directory(package_name)
-    urdf_file = os.path.join(pkg_path, 'urdf', 'linear_covvi_hand_right.urdf')
+    urdf_file = os.path.join(pkg_path, 'urdf', 'linear_covvi_hand_gazebo.urdf')
 
     # 3. Lê o conteúdo do arquivo URDF diretamente (não precisa do xacro para .urdf puro)
     with open(urdf_file, 'r') as infp:
@@ -49,6 +49,7 @@ def generate_launch_description():
             package='rviz2',
             executable='rviz2',
             name='rviz2',
+            arguments=['-d', os.path.join(pkg_path, 'rviz', 'display_config.rviz')],
             output='screen'
         ),
     ])
