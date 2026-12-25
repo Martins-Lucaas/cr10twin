@@ -1,23 +1,29 @@
 """camera_arm.py — o braço acompanha a mão do operador dentro de uma caixa.
 
 Sem ROS e sem Tk. Entra onde a palma está no vídeo e para onde ela aponta,
-saem as seis juntas. Mão para os lados e para cima ou para baixo leva a mão do
-robô; inclinar ou girar a mão inclina ou gira a dele, no máximo TILT_MAX_DEG e
-ROLL_MAX_DEG. A distância até a câmera fica de fora: o MediaPipe erra de 4 a
-6 cm nela.
+saem as seis juntas:
 
-A mão do robô vira em volta da própria palma, e quem se ajeita é o braço.
-Dobrar só o punho mexeria menos juntas, mas a palma sairia do lugar 5 mm por
-grau: ao fechar os dedos a câmera vê a mão tombar de 7° a 20° sem ela tombar,
-e o robô se afastaria do objeto bem na hora de pegá-lo.
+  * mão para os lados, para cima ou para baixo leva a mão do robô. A distância
+    até a câmera fica de fora: o MediaPipe erra de 4 a 6 cm nela;
+  * tombar a mão para o lado, como quem acena, dobra só joint5, e girá-la gira
+    só joint6. São as juntas rápidas, e a palma do robô sai do lugar junto com
+    o punho, 5 mm por grau, como a do operador;
+  * tombar a mão para a frente ou para trás inclina a do robô em volta da
+    própria palma, e quem se ajeita é o braço inteiro. Com joint4 sozinha a
+    palma também sairia do lugar, e ao fechar os dedos a câmera vê a mão tombar
+    uns 10° sem ela tombar: o robô se afastaria do objeto bem na hora de
+    pegá-lo.
 
 O que impede um engano da visão de virar um tranco no braço:
 
   * ele só anda depois de o operador pôr a palma sobre o círculo, que mostra
     onde o braço está na caixa, e esperar. Mão perdida ou leitura que salta
-    param o braço, e é preciso pegar o círculo de novo;
-  * a palma do robô não sai da caixa, conferida antes de ligar (`problem`), e
-    nenhuma junta se afasta mais que TRAVEL_DEG de onde estava;
+    para longe param o braço, e é preciso pegar o círculo de novo;
+  * quando a leitura não presta para o giro e para a inclinação para a frente
+    (mão balançando, ou direita lida como esquerda), os dois esperam;
+  * a palma do robô não sai da caixa, conferida antes de ligar (`problem`), a
+    não ser pelo que joint5 dobra, e nenhuma junta se afasta mais que
+    TRAVEL_DEG de onde estava;
   * a mão para a HAND_GAP_M do próprio robô: com o braço dobrado, 45° para
     trás a levariam até o antebraço;
   * velocidade e aceleração têm teto, e a mão parada não o faz tremer.
@@ -25,6 +31,7 @@ O que impede um engano da visão de virar um tranco no braço:
 from __future__ import annotations
 
 import math
+from collections import deque
 from typing import Any
 
 import numpy as np
@@ -43,26 +50,40 @@ RANGES_CM = (0, 3, 5, 10)        # 0 = a palma fica onde está e só vira
 BOX_HALF = 0.22
 PICK = 0.25                      # raio do círculo, em meias caixas
 PICK_S = 1.0                     # palma no círculo por este tempo: pegou
-LOST_S = 0.3                     # sem a mão por este tempo: soltou
-# De um quadro para o outro, mais que isto não é a mesma mão andando.
-JUMP, JUMP_DEG = 0.8, 40.0
+# Num aceno rápido o MediaPipe perde a mão por até meio segundo.
+LOST_S = 0.6                     # sem leitura que valha por este tempo: soltou
+# De uma leitura para a outra a mão anda no máximo isto, mais um tanto por
+# segundo (lado e altura em meias caixas, tombo para o lado em graus). Acima,
+# não é a mesma mão.
+JUMP, JUMP_S = np.array([0.5, 0.5, 15.0]), np.array([20.0, 20.0, 400.0])
+# Com a mão balançando, o MediaPipe inventa até 40° de giro e 20° para a
+# frente. Passando disto entre um lado e o outro nas últimas SWING_N leituras
+# (meio segundo), os dois esperam.
+SWING_DEG, SWING_N = 20.0, 15
 
-# 25°/s: o CR10 segue o ServoJ com atraso, e a 45°/s esse atraso chegaria aos
-# 5° em que SERVOJ_MAX_GAP_RAD para o braço.
-SPEED_M_S, JOINT_DEG_S = 0.08, 25.0
-# A câmera lê bem até uns 60° para a frente.
-TILT_MAX_DEG, ROLL_MAX_DEG = 45.0, 90.0
-RAMP_S = 0.3                     # de parado à velocidade máxima
-GAIN = 7.0                       # 1/s: aproximação do alvo
-# Folga em volta da mão que não move o braço (meias caixas, graus).
-PLAY, PLAY_DEG = 0.03, 4.0
+# Palma (m/s), joint1 a joint6 (°/s) e até onde a mão gira (°). Acenar 25° para
+# cada lado uma vez por segundo pede 157°/s de joint5.
+SIM = 0.15, (40.0, 40.0, 40.0, 150.0, 150.0, 150.0), 180.0
+# No CR10 a palma não passa de uns 0,25 m/s, com gente por perto, e o giro para
+# na metade para não enrolar o cabo da mão.
+REAL = 0.08, (25.0, 25.0, 25.0, 50.0, 50.0, 90.0), 90.0
+TILT_MAX_DEG = 45.0
+# Para a palma (2), a frente, o lado e o giro: o tempo de parado à velocidade
+# máxima (s), a pressa de chegar ao alvo (1/s) e a folga em volta da mão que
+# não move o braço (meias caixas, graus).
+RAMP_S = np.array([0.3, 0.3, 0.3, 0.1, 0.1])
+GAIN = np.array([7.0, 7.0, 7.0, 15.0, 15.0])
+PLAY = np.array([0.03, 0.03, 4.0, 1.5, 4.0])
+# A folga para a frente cresce até isto com a mão de perfil para a câmera: a
+# leitura anda até 40° só de a mão girar.
+SIDE_PLAY_DEG = 26.0
 
 MAX_SWING_DEG = 20.0             # por junta, em qualquer canto da caixa
 MAX_ERR_M = 5e-4                 # mais que isto fora do lugar: não alcança
 # O que cada junta pode se afastar da pose inicial. Na Home da mão a caixa de
 # ±10 cm e a inclinação inteira cabem nisto; perto de um punho alinhado, onde
 # inclinar pouco pediria meia volta de joint4 e joint6, o braço para antes.
-TRAVEL_DEG = (40.0, 40.0, 40.0, 85.0, 60.0, 130.0)
+TRAVEL_DEG = (40.0, 40.0, 40.0, 85.0, 60.0, 200.0)
 # Curso de cada junta (simétrico): o da cinemática, que corta o que passar
 # dele, e o dos sliders.
 CURSO = np.minimum(JOINT_MAX, np.radians([ARM_LIMITS_DEG[j][1]
@@ -128,14 +149,19 @@ class CameraArm:
         # Girar em volta destes eixos leva os dedos para a frente (longe da
         # base; já deitados, para baixo) e para a direita.
         self._eixos = np.array([-self._direita, np.cross(j6, self._direita)])
+        self._alavanca = self._p0 - fk_partial(self.q0, 4)[:3, 3]  # de joint5
 
         # Lado e altura em meias caixas (−1 a 1); inclinação para a frente e
         # para a direita, e giro, em graus.
         self.x = np.zeros(5)
         self._v = np.zeros(5)
         self._alvo = np.zeros(5)
+        palma_m_s, juntas, giro_max = SIM if driver is None else REAL
+        self._qmax = np.array(juntas)
+        self._vmax = np.r_[[palma_m_s / max(range_m, 0.01)] * 2,
+                           self._qmax[[0, 4, 5]]]
         self._lim = np.array([1.0 if range_m else 0.0] * 2
-                             + [TILT_MAX_DEG] * 2 + [ROLL_MAX_DEG])
+                             + [TILT_MAX_DEG] * 2 + [giro_max])
         vai = np.radians(TRAVEL_DEG)
         self._q_lim = (np.maximum(-CURSO, self.q0 - vai),
                        np.minimum(CURSO, self.q0 + vai))
@@ -143,9 +169,12 @@ class CameraArm:
         self.following = False
         self.hold = 0.0                  # 0 a 1: espera no círculo
         self.stuck = False               # o braço não alcança o que a mão pede
+        # A última leitura, com o giro e a frente de quando prestaram.
         self._antes: np.ndarray | None = None
-        self._angulos = np.zeros(3)
-        self._sem_mao = 0.0
+        self._base = np.zeros(3)         # dela para os ângulos de `x`
+        self._sem_mao = self._cego = 0.0
+        self._qual, self._balanca = 0.0, False
+        self._vistos: deque = deque(maxlen=SWING_N)
 
         cantos = [self._ik(np.array([a, b, 0.0, 0.0, 0.0]), 60)
                   for a in (-1.0, 1.0) for b in (-1.0, 1.0)]
@@ -154,15 +183,15 @@ class CameraArm:
                           (self.q0, *(r.q for r in cantos)))
         voltas = np.degrees(np.abs([r.q - self.q0 for r in cantos]))[:, :5]
         self._volta = voltas.max(axis=0)
-        self._vmax = np.array([SPEED_M_S / max(range_m, 0.01)] * 2
-                              + [JOINT_DEG_S] * 3)
 
     def _ik(self, x, iters: int = 8):
         x = np.clip(x, -self._lim, self._lim)
-        p = self._p0 + self._range * (
-            self._direita * x[0] + np.array([0.0, 0.0, x[1]]))
-        R = (exp_rotvec(np.radians(x[2:4]) @ self._eixos)
-             @ self._R0 @ rot_z(x[4]))
+        frente, lado = (exp_rotvec(math.radians(g) * e)
+                        for g, e in zip(x[2:4], self._eixos))
+        p = (self._p0 + self._range * (
+                 self._direita * x[0] + np.array([0.0, 0.0, x[1]]))
+             + frente @ (lado @ self._alavanca - self._alavanca))
+        R = frente @ lado @ self._R0 @ rot_z(x[4])
         return ik_step(self.q, p, T_end=self._T_end, iters=iters,
                        tol_pos_m=5e-6, R_lock=R)
 
@@ -185,25 +214,19 @@ class CameraArm:
 
     def update(self, hand: tuple | None, dt: float) -> None:
         """Um passo. `hand`: palma em meias caixas a partir do centro (direita,
-        cima) e, em graus, a inclinação para a câmera, para a direita e o giro
-        (palm_angles_deg). None se a câmera não a vê."""
-        if hand is not None:
-            hand = np.asarray(hand, dtype=float)
-        if hand is not None and self._antes is not None:
-            d = hand - self._antes
-            d[2:] = wrap180(d[2:])
-            if math.hypot(*d[:2]) > JUMP or np.abs(d[2:]).max() > JUMP_DEG:
-                hand = None
-            else:
-                self._angulos += d[2:]
+        cima); em graus, a inclinação para a câmera, para a direita e o giro
+        (palm_angles_deg); e 1 se é lida como mão direita, −1 se esquerda. None
+        se a câmera não a vê."""
         if hand is None:
+            self._cego += dt
+        if hand is None or not self._le(np.array(hand[:5]), hand[5], dt):
             self._sem_mao += dt
             if self._sem_mao >= LOST_S:
                 self.following, self.hold, self._antes = False, 0.0, None
         else:
-            self._sem_mao, self._antes = 0.0, hand
+            self._sem_mao = self._cego = 0.0
             if self.following:
-                self._mira(np.r_[hand[:2], self._angulos])
+                self._mira(np.r_[hand[:2], self._antes[2:] + self._base])
             elif math.hypot(hand[0] - self.x[0], hand[1] - self.x[1]) > PICK:
                 self.hold = 0.0
             else:
@@ -211,12 +234,39 @@ class CameraArm:
                 if self.hold >= 1.0:
                     # Os ângulos partem de onde o braço está: nada salta ao
                     # pegar, e a mão do operador não precisa estar em pé.
-                    self.following, self._angulos = True, self.x[2:].copy()
-                    self._alvo = self.x.copy()
+                    self.following, self._alvo = True, self.x.copy()
+                    self._base = self.x[2:] - self._antes[2:]
         self._anda(dt)
 
+    def _le(self, hand: np.ndarray, qual: float, dt: float) -> bool:
+        """Leva `_antes` até esta leitura. False se ela não pode ser da mesma
+        mão."""
+        if self._antes is None:
+            self._antes, self._qual, self._balanca = hand, 0.0, False
+            self._vistos.clear()
+        d = hand - self._antes
+        d[2:] = wrap180(d[2:])
+        if (np.abs(d[[0, 1, 3]]) > JUMP + JUMP_S * (self._cego + dt)).any():
+            return False
+        if not self.following:
+            self._qual += qual
+        # Perto do perfil a palma vira dorso na leitura, e quase sempre a mão
+        # direita vira esquerda junto. O que esperou vai de uma vez, depois.
+        if self._balanca or qual * self._qual < 0:
+            d[[2, 4]] = 0.0
+        self._antes = self._antes + d
+        self._vistos.append(self._antes[2:])
+        vistos = np.array(self._vistos)
+        balanca = np.ptp(vistos[:, 1]) > SWING_DEG
+        if balanca and not self._balanca:
+            # Desfaz o que o começo do balanço já inventou.
+            self._antes[[2, 4]] = np.median(vistos, axis=0)[[0, 2]]
+        self._balanca = balanca
+        return True
+
     def _mira(self, mao: np.ndarray) -> None:
-        folga = np.array([PLAY] * 2 + [PLAY_DEG] * 3)
+        folga = PLAY.copy()
+        folga[2] += SIDE_PLAY_DEG * abs(math.sin(math.radians(self._antes[4])))
         self._alvo = np.clip(np.clip(self._alvo, mao - folga, mao + folga),
                              -self._lim, self._lim)
 
@@ -246,8 +296,8 @@ class CameraArm:
         # Nem a palma (na diagonal, os dois eixos somam) nem uma junta passa do
         # teto: o passo inteiro encolhe até caber.
         dq, dx = r.q - self.q, x - self.x
-        k = min(1.0, JOINT_DEG_S * dt
-                / max(1e-9, math.degrees(np.abs(dq).max())),
+        k = min(1.0,
+                dt / max(1e-9, (np.degrees(np.abs(dq)) / self._qmax).max()),
                 self._vmax[0] * dt / max(1e-9, math.hypot(*dx[:2])))
         self.x, self.q = self.x + k * dx, self.q + k * dq
 

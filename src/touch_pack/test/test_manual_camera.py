@@ -92,7 +92,7 @@ class _Camera:
 
     def liga_e_pega(self):
         self.g._toggle_cam_arm()
-        self.mao = (0.0,) * 5
+        self.mao = (0.0,) * 5 + (1.0,)
         if self.g._cam_arm.driver is not None:
             self.simulador_chega()
         self.passa(1.4)
@@ -127,7 +127,7 @@ def _alto_mm(q):
 
 def test_o_braco_nasce_parado_e_sobe_com_a_mao(cam):
     g = cam.g
-    cam.mao = (0.0,) * 5
+    cam.mao = (0.0,) * 5 + (1.0,)
     cam.passa(2.0)
     assert not g._arm_pub.msgs, 'a câmera moveu o braço sem ser ligada nele'
     cam.liga_e_pega()
@@ -138,26 +138,24 @@ def test_o_braco_nasce_parado_e_sobe_com_a_mao(cam):
     assert g._cam_teleop.box['following']
 
 
-def test_inclinar_a_mao_inclina_a_do_robo_no_mesmo_lugar(cam):
+def test_tombar_a_mao_para_o_lado_dobra_joint5(cam):
     """Com joint5 perto do fim, um dos lados não dá: a janela diz."""
     q0 = np.radians([94, 6, -122, 26, -120, 14])
     cam.g._latest_joint_rad = list(q0)
     cam.liga_e_pega()
-    T0 = forward_kinematics(q0, T_end=T_HAND_ATTACH)
-    tombou, avisos = {}, {}
+    dobrou, avisos = {}, {}
     for lado in (*range(0, 41, 4), *range(40, -41, -4)):
-        cam.mao = (0.0, 0.0, 0.0, lado, 0.0)
+        cam.mao = (0.0, 0.0, 0.0, lado, 0.0, 1.0)
         cam.passa(0.3)
-        T = forward_kinematics(
-            np.asarray(cam.g._arm_pub.msgs[-1].points[-1].positions)
-            if cam.g._arm_pub.msgs else q0, T_end=T_HAND_ATTACH)
-        assert T[:3, 3] == pytest.approx(T0[:3, 3], abs=6e-4)
-        tombou[lado] = math.degrees(math.acos(min(1.0, T[:3, 2] @ T0[:3, 2])))
-        avisos[lado] = cam.aviso
-    bom, ruim = sorted((40, -40), key=tombou.get, reverse=True)
-    assert tombou[bom] == pytest.approx(36.0, abs=1.0)          # folga: 4°
+        q = (cam.g._arm_pub.msgs[-1].points[-1].positions
+             if cam.g._arm_pub.msgs else q0)
+        d = np.degrees(np.abs(np.asarray(q) - q0))
+        assert np.delete(d, 4) == pytest.approx(np.zeros(5), abs=0.1)
+        dobrou[lado], avisos[lado] = d[4], cam.aviso
+    bom, ruim = sorted((40, -40), key=dobrou.get, reverse=True)
+    assert dobrou[bom] == pytest.approx(38.5, abs=0.5)        # folga: 1,5°
     assert 'Following your hand' in avisos[bom]
-    assert tombou[ruim] < 20.0 and 'cannot go further' in avisos[ruim]
+    assert dobrou[ruim] < 20.0 and 'cannot go further' in avisos[ruim]
 
 
 def test_com_o_robo_ligado_mas_sem_real_so_o_simulador_anda(cam):
@@ -228,7 +226,7 @@ def test_parar_solta_o_braco_na_hora(cam, como):
     cam.simulador_chega()
     assert not cam.movj, 'o eco do último ponto virou MovJ'
     n = len(g._arm_pub.msgs)
-    cam.mao = None if como == 'janela' else (0.1, 0.1, 0.0, 0.0, 0.0)
+    cam.mao = None if como == 'janela' else (0.1, 0.1, 0, 0, 0, 1.0)
     cam.passa(1.0)
     assert len(g._arm_pub.msgs) == n
     if como != 'janela':
@@ -243,7 +241,7 @@ def test_o_cr10_so_entra_com_o_simulador_na_pose_dele(cam):
     g._cam_mirror_var.set(True)
     cam.conecta(HOME + np.radians([4.0, 0, 0, 0, 0, 0]))
     g._toggle_cam_arm()
-    cam.mao = (0.0,) * 5
+    cam.mao = (0.0,) * 5 + (1.0,)
     cam.passa(2.0)
     arm = g._cam_arm
     assert not arm.real and not arm.following and 'Lining up' in cam.aviso
@@ -322,6 +320,54 @@ def test_simulador_longe_do_cr10_solta_o_braco():
         assert not robo.servoj and laco.g._cam_arm is None
         assert not laco.stops, 'não há run para parar'
         assert '9° away from the arm' in laco.g.status[-1]
+    robo.close()
+
+
+def _gira(laco, robo, atraso_s, s=0.6):
+    """Joint6 do simulador a 90°/s, e o CR10 `atraso_s` atrás dela."""
+    def alvo(t):
+        return HOME + np.radians([0, 0, 0, 0, 0, 90.0 * max(0.0, t)])
+
+    t0 = time.monotonic()
+    while (t := time.monotonic() - t0) < s and laco.g._cam_arm is not None:
+        robo.mede(alvo(t - atraso_s))
+        laco.estado('IDLE', alvo(t))
+        time.sleep(0.004)
+    return np.degrees(alvo(t) - HOME)[5]
+
+
+def test_o_cr10_vem_atras_do_punho_sem_soltar():
+    """A 90°/s, 0,2 s de atraso são 18°: mais que os 5° da palpação. E se um
+    envio demora 70 ms, o alvo seguinte está a mais de 5° do anterior."""
+    robo = _Robo(HOME)
+    manda = robo.servo_j
+    robo.servo_j = lambda q: (manda(q),
+                              time.sleep(0.07 * (len(robo.servoj) == 5)))
+    with _LacoCamera(robo, SimpleNamespace(real=True)) as laco:
+        foi = _gira(laco, robo, 0.2)
+        assert laco.g._cam_arm is not None, laco.g.status
+        assert np.degrees(robo.servoj[-1] - HOME)[5] > foi - 5.0
+    robo.close()
+
+
+def test_cr10_que_nao_segue_solta_o_braco():
+    robo = _Robo(HOME)
+    with _LacoCamera(robo, SimpleNamespace(real=True)) as laco:
+        _gira(laco, robo, math.inf)
+        assert laco.g._cam_arm is None
+        assert 'away from the arm' in laco.g.status[-1]
+        assert np.degrees(robo.servoj[-1] - HOME)[5] < 36.0
+    robo.close()
+
+
+def test_salto_no_meio_do_giro_nao_chega_ao_cr10():
+    robo = _Robo(HOME)
+    with _LacoCamera(robo, SimpleNamespace(real=True)) as laco:
+        _gira(laco, robo, 0.2, s=0.3)
+        n = len(robo.servoj)
+        laco.estado('IDLE', np.zeros(6))
+        time.sleep(0.05)
+        assert len(robo.servoj) == n and laco.g._cam_arm is None
     robo.close()
 
 

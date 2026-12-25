@@ -55,6 +55,11 @@ _THUMB_DIST_OPEN, _THUMB_DIST_CLOSED = 0.95, 0.35
 # Rotate = oposição: ângulo do polegar em volta do eixo dos dedos. 0° é ao
 # lado da palma, 90° é à frente dela, e mais que isso é cruzado sobre ela.
 _ROTATE_OPEN_DEG, _ROTATE_CLOSED_DEG = 25.0, 100.0
+# O MediaPipe encolhe a profundidade: em fotos com as juntas medidas
+# (FreiHAND) ela sai 0,45 da real, e o nó do indicador, 0,07 palma mais longe
+# do que está. Sem corrigir, 30° de giro com a palma de frente eram lidos como
+# 7° a 22°. Os ângulos dos dedos, acima, foram calibrados sem esta correção.
+_DEPTH_GAIN, _INDEX_DEPTH = 2.2, 0.07
 
 # ── Filtro One-Euro da saída ─────────────────────────────────────────
 # `min_cutoff` baixo segura o tremor da mão parada; `beta` alto solta o filtro
@@ -184,18 +189,21 @@ def palm_angles_deg(pts: np.ndarray) -> tuple[float, float, float]:
     volta deles, pela regra da mão direita com o polegar dela na ponta dos
     dedos: o sentido de joint6.
 
-    Do giro só a DIFERENÇA entre duas leituras serve: o zero muda 180° da mão
-    direita para a esquerda. Função PURA.
+    Para a direita é só o plano da imagem, e sai exato. Os outros dois dependem
+    da profundidade: erram uns 10°, e muito mais com a mão borrada. Do giro só
+    a DIFERENÇA entre duas leituras serve: o zero muda 180° da mão direita para
+    a esquerda. Função PURA.
     """
     # Imagem espelhada → operador: direita dele, para a câmera, para cima.
-    p = pts[:, [0, 2, 1]] * (1.0, -1.0, -1.0)
+    p = pts[:, [0, 2, 1]] * (1.0, -_DEPTH_GAIN, -1.0)
+    p[_INDEX_MCP, 1] += _DEPTH_GAIN * _INDEX_DEPTH * float(
+        np.linalg.norm(pts[_MIDDLE_MCP, :2] - pts[_WRIST, :2]))
     dedos, _lado, frente = _palm_axes(p)
-    tomba = (math.degrees(math.atan2(math.hypot(*dedos[:2]), dedos[2]))
-             / (math.hypot(*dedos[:2]) or 1.0))
     camera = np.array([0.0, 1.0, 0.0])
-    giro = math.degrees(math.atan2(frente @ np.cross(dedos, camera),
-                                   frente @ camera))
-    return tomba * dedos[1], tomba * dedos[0], giro
+    return (math.degrees(math.asin(max(-1.0, min(1.0, dedos[1])))),
+            math.degrees(math.atan2(dedos[0], dedos[2])),
+            math.degrees(math.atan2(frente @ np.cross(dedos, camera),
+                                    frente @ camera)))
 
 
 class HandCameraTeleop:
@@ -234,8 +242,9 @@ class HandCameraTeleop:
         self._latest_frame: np.ndarray | None = None
         self._frame_lock = threading.Lock()
         self.error: str | None = None
-        # A palma: (x, y, *palm_angles_deg, instante). x e y partem do centro
-        # do vídeo, em alturas de imagem, para a direita e para cima.
+        # A palma: (x, y, *palm_angles_deg, mão, instante). x e y partem do
+        # centro do vídeo, em alturas de imagem, para a direita e para cima. A
+        # mão é 1 se o MediaPipe diz que é a direita, −1 se a esquerda.
         self.palm: tuple[float, ...] | None = None
         # O que desenhar sobre o vídeo quando o braço segue a mão (_draw_box).
         self.box: dict | None = None
@@ -328,8 +337,10 @@ class HandCameraTeleop:
                         dtype=np.float64)
                     curls = self._smooth(curls_from_landmarks(pts), dt)
                     x, y = pts[_PALM, :2].mean(axis=0)
+                    mao = res.multi_handedness[0].classification[0].label
                     self.palm = ((x - w / 2) / h, (h / 2 - y) / h,
-                                 *palm_angles_deg(pts), now)
+                                 *palm_angles_deg(pts),
+                                 1.0 if mao == 'Right' else -1.0, now)
 
                     self._track_frames += 1
                     if self._track_frames >= _MIN_TRACK_FRAMES:
@@ -425,7 +436,8 @@ class HandCameraTeleop:
         # A mão do robô vista como a do operador: direita, para a câmera, cima.
         frente, lado, giro = box['angles']
         mao = np.array([[-.3, 0, 0], [-.4, 0, 1], [.4, 0, 1], [.3, 0, 0]]) @ (
-            exp_rotvec(np.radians([-frente, lado, 0.0])) @ rot_z(giro)).T
+            exp_rotvec(np.radians([-frente, 0.0, 0.0]))
+            @ exp_rotvec(np.radians([0.0, lado, 0.0])) @ rot_z(giro)).T
         # A ponta que vem para a câmera cresce, a que vai para trás encolhe.
         mao = mao[:, [0, 2]] * (1, -1) * (1.0 + 0.6 * mao[:, 1:2])
         mao = np.int32(mao * 70 + (90, h - 50))

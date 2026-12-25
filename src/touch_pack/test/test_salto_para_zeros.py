@@ -247,6 +247,18 @@ def test_sem_pose_medida_nao_comanda_as_cegas(robo, Laco):
     assert len(laco.stops) == 1
 
 
+@LACOS
+def test_braco_que_fica_para_tras_na_palpacao_congela(robo, Laco):
+    """Aos poucos também: a folga do SERVOJ_LAG_S é só do braço na câmera."""
+    with Laco(robo) as laco:
+        for k in range(1, 11):                      # 10° em 0,2 s
+            robo.mede(HOME)
+            laco.estado('APPROACH', HOME + np.radians([k, 0, 0, 0, 0, 0]))
+            time.sleep(0.02)
+    assert np.degrees(robo.servoj[-1] - HOME)[0] < 5.5
+    assert len(laco.stops) == 1
+
+
 def test_operador_ve_por_que_o_braco_congelou(robo):
     robo.mede(HOME)
     with _LacoGUI(robo) as laco:

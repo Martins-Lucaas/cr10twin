@@ -1301,6 +1301,7 @@ class CR10RealDriver:
 
     def servoj_gap_rad(self, q_urdf: Sequence[float]) -> float:
         """Distância (rad, pior junta) entre um alvo e a pose MEDIDA do braço.
+        De vários alvos, um por linha, a do mais perto.
 
         `inf` sem leitura válida há mais de POSE_MAX_AGE_S: sem saber onde o
         braço está, nenhum alvo pode ser dado como perto. O limite é
@@ -1312,8 +1313,8 @@ class CR10RealDriver:
         medida = self._pose_medida
         if medida is None or time.monotonic() - medida[1] > POSE_MAX_AGE_S:
             return math.inf
-        return float(np.max(np.abs(
-            np.asarray(q_urdf, dtype=np.float64) - medida[0])))
+        return float(np.min(np.max(np.abs(
+            np.asarray(q_urdf, dtype=np.float64) - medida[0]), axis=-1)))
 
     def read_tcp_force(self) -> np.ndarray:
         """Lê o wrench externo estimado no TCP a partir do feedback do CR10.

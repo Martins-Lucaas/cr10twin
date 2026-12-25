@@ -31,7 +31,7 @@ from .camera_arm import (
 )
 from .constants import HAND_JOINTS
 from .gui_constants import (
-    CAM_HAS_ARM, HAND_LIMITS_DEG, MANIP_TRAJ_DURATION_S,
+    CAM_ARM_TRAJ_S, CAM_HAS_ARM, HAND_LIMITS_DEG, MANIP_TRAJ_DURATION_S,
 )
 from .ui_helpers import (
     BG, BTN_NEUTRAL, DANGER, FONT_HEAD, FONT_LBL, OK, PANEL, TEXT, TEXT_DIM,
@@ -227,7 +227,7 @@ class CameraMixin:
         antes = arm.q
         arm.update(mao, dt)
         if np.max(np.abs(arm.q - antes)) > 1e-6:
-            self._publish_arm_q(arm.q, MANIP_TRAJ_DURATION_S)
+            self._publish_arm_q(arm.q, CAM_ARM_TRAJ_S)
 
     def _cam_arm_paint(self) -> None:
         """O botão, o aviso e o desenho no vídeo dizem o que o braço faz."""

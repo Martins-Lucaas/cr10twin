@@ -50,6 +50,14 @@ def _hand(t_long=0.0, t_thumb=0.0, opos=0.0, giro=0.0, esquerda=False):
     return lm + (320.0, 400.0, 0.0)
 
 
+def _mediapipe(lm):
+    """O que o MediaPipe diz dessa mão: a profundidade encolhida, e o nó do
+    indicador mais longe do que está (medido em fotos do FreiHAND)."""
+    lm = lm * (1.0, 1.0, 0.45)
+    lm[5, 2] += 0.07 * np.linalg.norm(lm[9, :2] - lm[0, :2])
+    return lm
+
+
 # ── helpers geométricos ───────────────────────────────────────────────
 
 def test_angle_deg_straight_and_right():
@@ -125,14 +133,15 @@ def test_girar_o_punho_nao_mexe_os_dedos(t, esquerda):
 def test_inclinacao_da_mao(t, esquerda):
     def lido(R):
         m = _hand(t, t, t, 30.0, esquerda) @ R.T
-        return np.array(palm_angles_deg(m))
+        return np.array(palm_angles_deg(_mediapipe(m)))
 
     zero = lido(np.eye(3))
-    assert zero[:2] == pytest.approx([0.0, 0.0], abs=1e-6)
-    for g in (-80, -45, -10, 10, 45, 80):
+    assert zero[:2] == pytest.approx([0.0, 0.0], abs=0.1)
+    for g in (-60, -45, -10, 10, 45, 60):
         # Imagem: +z afasta da câmera; girar em x traz os dedos (−y) para ela.
         assert lido(_gira((1, 0, 0), g)) - zero == pytest.approx(
-            [g, 0.0, 0.0], abs=1e-6)
+            [g, 0.0, 0.0], abs=1.0)
+        # Para o lado é só no plano da imagem: sem erro de profundidade.
         assert lido(_gira((0, 0, 1), g)) - zero == pytest.approx(
             [0.0, g, 0.0], abs=1e-6)
 
@@ -144,14 +153,15 @@ def test_giro_no_sentido_de_joint6(esquerda):
     """Positivo é o lado direito da mão vindo para a câmera: o anti-horário
     visto de cima, e joint6 gira assim com os dedos para cima."""
     def lido(g):
-        return palm_angles_deg(_hand(0.2, 0.2, 0.2, g, esquerda))[2]
+        return palm_angles_deg(
+            _mediapipe(_hand(0.2, 0.2, 0.2, g, esquerda)))[2]
 
     v = _hand(giro=20.0, esquerda=esquerda)
     lado_direito = max(v[5], v[17], key=lambda p: p[0])
     sinal = 1.0 if lado_direito[2] < 0 else -1.0
-    for g in (-70, -20, 20, 70):
+    for g in (-160, -90, -70, -20, 20, 70, 90, 160):
         d = (lido(g) - lido(0) + 180.0) % 360.0 - 180.0
-        assert d == pytest.approx(sinal * g, abs=1e-6)
+        assert d == pytest.approx(sinal * g, abs=1.0)
 
 
 # ── o que sai para a GUI ─────────────────────────────────────────────
@@ -174,7 +184,9 @@ def test_a_palma_some_junto_com_a_mao():
         lm = None if pts is None else [SimpleNamespace(landmark=[
             SimpleNamespace(x=x / 640, y=y / 480, z=z / 640)
             for x, y, z in pts])]
-        return SimpleNamespace(multi_hand_landmarks=lm)
+        return SimpleNamespace(
+            multi_hand_landmarks=lm, multi_handedness=[SimpleNamespace(
+                classification=[SimpleNamespace(label='Left')])])
 
     fila = [quadro(_hand(giro=30.0)), quadro(None)]
     lidos = []
@@ -196,8 +208,9 @@ def test_a_palma_some_junto_com_a_mao():
     assert cam.error is None
     antes, vendo, perdeu = lidos
     assert antes is None and perdeu is None
-    x, y, *angulos, _t = vendo
+    x, y, *angulos, direita, _t = vendo
     centro = _hand(giro=30.0)[[0, 5, 9, 13, 17]].mean(axis=0)
     assert (x, y) == pytest.approx(((centro[0] - 320) / 480,
                                     (240 - centro[1]) / 480))
     assert angulos == pytest.approx(palm_angles_deg(_hand(giro=30.0)))
+    assert direita == -1.0

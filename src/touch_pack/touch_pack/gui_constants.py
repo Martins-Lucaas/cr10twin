@@ -77,6 +77,9 @@ ARM_LIMITS_DEG = {
 # de 30 ms; pedir ~100 ms ao JTC dá margem para o controlador interpolar sem
 # engasgar e mantém o braço colado no cursor.
 MANIP_TRAJ_DURATION_S = 0.10
+# O do braço pela câmera, que manda uma pose a cada 33 ms: com 0,10 s o aceno
+# chegava 50 ms mais tarde e perdia 5° de 50°.
+CAM_ARM_TRAJ_S = 0.05
 
 # Por que os outros comandos não movem o braço enquanto ele segue a câmera.
 CAM_HAS_ARM = ('the camera is moving the arm — turn that off in the camera '

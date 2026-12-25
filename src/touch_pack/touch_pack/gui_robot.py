@@ -22,6 +22,7 @@ Recortado de `palpation_gui.py` — os métodos operam sobre `self` como antes.
 from __future__ import annotations
 
 import logging
+from collections import deque
 from typing import Any
 
 # O driver do CR10 é import OPCIONAL: a GUI tem de abrir numa máquina sem ele
@@ -56,7 +57,7 @@ import time
 import tkinter as tk
 from .constants import (
     ARM_JOINTS, ROBOT_CONFIG_FILE, SERVOJ_DEADBAND_RAD,  # noqa: F401
-    SERVOJ_MAX_GAP_RAD,
+    SERVOJ_LAG_S, SERVOJ_MAX_GAP_RAD,
 )
 from .gui_constants import ARM_LIMITS_DEG
 from .ui_helpers import (
@@ -155,6 +156,7 @@ class RobotMixin:
         _drag_read_failures = 0
         # Alvo longe do braço, ou alarme: ServoJ parado até o fim do run.
         _congelado = False
+        _rastro = deque()          # (instante, alvo) dos últimos ServoJ
         # Período do ServoJ vindo do parâmetro `servoj_period_s` (launch), não
         # uma constante local: é ESTA taxa que governa o braço real, e com ela
         # presa em 30 ms a onda trigonométrica ficava limitada a 6,67 Hz
@@ -262,7 +264,16 @@ class RobotMixin:
             drv = self._real_driver
             if drv is None or not self._robot_connected:
                 continue
-            gap = drv.servoj_gap_rad(positions)
+            # Só na câmera o braço pode vir atrás do alvo (SERVOJ_LAG_S).
+            agora = time.monotonic()
+            while _rastro and not (cam and agora - _rastro[0][0] < SERVOJ_LAG_S):
+                _rastro.popleft()
+            gap = drv.servoj_gap_rad([q_new, *(q for _t, q in _rastro)])
+            if _rastro:
+                t, q = _rastro[-1]
+                salto = float(np.max(np.abs(q_new - q)))
+                if salto > SERVOJ_MAX_GAP_RAD * max(1.0, (agora - t) / _PERIOD):
+                    gap = max(gap, salto)
             if not gap <= SERVOJ_MAX_GAP_RAD:      # `not <=`: NaN também para
                 _congelado = True
                 self._servoj_longe_do_braco(gap)
@@ -286,6 +297,7 @@ class RobotMixin:
                 self.get_logger().warning(f'ServoJ falhou: {exc}')
                 continue
             self._mirror_last_target = q_new
+            _rastro.append((agora, q_new))
             # REMOVIDO 17/09/2026: GetAngle() a cada ~10 s só para logar,
             # tomando o `_dash_lock` DENTRO do laço de ServoJ. O mesmo dado
             # chega de graça pela 30004, sem custar uma janela de comando.

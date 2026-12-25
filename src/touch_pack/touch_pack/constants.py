@@ -37,6 +37,10 @@ SERVOJ_DEADBAND_RAD = 1.0e-5
 # a onda de força com pico de 40 mm/s, que nas poses já gravadas gira a pior
 # junta a ~8°/s. Para chegar a 5° o braço teria de atrasar 0,6 s.
 SERVOJ_MAX_GAP_RAD = math.radians(5.0)
+# Com o braço na câmera o punho vai a 90°/s, e 0,1 s de atraso do CR10 já são
+# 9°. Ali ele tem de estar a até 5° de um dos alvos deste último tempo, e o
+# alvo não pode andar mais que 5° por período do ServoJ.
+SERVOJ_LAG_S = 0.3
 # O firmware reporta q_actual = 0 em transições (enable, liga/desliga do drag).
 # Norma (rad) abaixo desta é leitura vazia, não pose: esticado na vertical,
 # com todas as juntas em zero, o braço não trabalha.
