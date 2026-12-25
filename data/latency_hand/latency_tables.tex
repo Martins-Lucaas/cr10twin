@@ -9,17 +9,17 @@
 \hline
 \textbf{Excitation} & \textbf{N} & \textbf{$|\Delta t|$ (ms)} & \textbf{MAE (deg)} & \textbf{RMSE (deg)} \\
 \hline
-Drag-teach (0.4--33.2 deg) & 24 & $131.2 \pm 9.5$ & $0.974 \pm 0.243$ & $1.632 \pm 0.358$ \\
+GUI jog (4.7--16.7 deg) & 24 & $131.2 \pm 9.5$ & $0.974 \pm 0.243$ & $1.632 \pm 0.358$ \\
 \hline
 \end{tabular}
 \label{tab:latency}
 \end{center}
 \end{table}
-% N = pares (captura, junta). Ambos os regimes medem o MESMO
-% caminho Real-to-Sim: o probe detectou real_to_sim nas 7 capturas.
+% N = pares (captura, junta). Caminho Real-to-Sim (o SIM atrasa) em
+% 4 das 4 capturas.
 
 \begin{table}[t]
-\caption{Per-joint agreement between the twin and the physical hand during drag-teach mirroring, after compensating the measured lag}
+\caption{Per-joint agreement between the twin and the physical hand during GUI-jog mirroring, after compensating the measured lag}
 \begin{center}
 \renewcommand{\arraystretch}{1.12}
 \begin{tabular}{|c|c|c|c|c|c|}
@@ -42,4 +42,4 @@ Rotate & 4 & $111.6 \pm 3.0$ & 0.962 & 7.88 & 0.97528 \\
 \label{tab:perjoint}
 \end{center}
 \end{table}
-% Condição: drag teach. N = capturas em que a junta se moveu.
+% Condição: GUI jog. N = capturas em que a junta se moveu.

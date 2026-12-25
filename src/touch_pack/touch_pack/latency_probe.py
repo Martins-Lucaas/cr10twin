@@ -308,6 +308,11 @@ class LatencyProbe(Node):
             self.get_logger().warning(
                 '  Correlação de pico baixa (<0.9) — sinal ruidoso; considere um '
                 'movimento mais amplo/lento e repetir.')
+        if abs(res['lag_s']) >= (float(self.get_parameter('max_lag_s').value)
+                                 - float(self.get_parameter('grid_dt_s').value)):
+            self.get_logger().warning(
+                '  O pico está no limite da busca: o atraso pode ser maior que '
+                'isto. Repita com max_lag_s maior.')
 
         # ── Artefatos publicáveis (data/latency/ é versionado) ───
         out_dir = os.path.join(LATENCY_DIR, 'latency')
@@ -383,7 +388,7 @@ class LatencyProbe(Node):
             fig, ax = plt.subplots(figsize=(9, 4.2))
             ax.plot(t, sim_deg, label='Gêmeo digital (sim)', lw=1.6)
             ax.plot(t, real_deg, label='Braço físico (real)', lw=1.6, alpha=0.85)
-            ax.plot(t + shift, real_deg, '--', lw=1.0, alpha=0.6,
+            ax.plot(t - shift, real_deg, '--', lw=1.0, alpha=0.6,
                     label=f'Real deslocado ({res["latency_ms"]:.0f} ms)')
             ax.set_xlabel('Tempo (s)')
             ax.set_ylabel(f'{res["joint_name"]} (°)')

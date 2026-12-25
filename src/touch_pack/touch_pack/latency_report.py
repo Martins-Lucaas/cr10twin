@@ -131,7 +131,8 @@ def _condition(raw_path: str) -> str:
     O sentido é sempre o DETECTADO, nunca o pedido: as três capturas rotuladas
     'GUI jog' no artigo foram pedidas como sim_to_real e o probe detectou
     real_to_sim nas três. O que separa as duas condições é a excitação
-    (amplitude), não o sentido de transferência.
+    (amplitude), não o sentido de transferência. A mão não tem drag teach: os
+    dedos se movem sempre pela GUI.
     """
     meta_path = raw_path.replace('_raw.csv', '_result.json')
     try:
@@ -139,6 +140,8 @@ def _condition(raw_path: str) -> str:
             meta = json.load(fh)
     except (OSError, json.JSONDecodeError):
         return 'desconhecida'
+    if meta.get('subsystem') == 'hand':
+        return 'GUI jog'
     requested = str(meta.get('direction_requested', ''))
     return 'GUI jog' if requested == 'sim_to_real' else 'drag teach'
 
@@ -216,27 +219,28 @@ _TAB_TAIL = (r'\end{tabular}' '\n'
              r'\end{table}' '\n')
 
 
-def _tex_condition_table(by_cond: dict[str, dict]) -> str:
+def _tex_condition_table(by_cond: dict[str, dict], rows: list[dict]) -> str:
     tex = _TAB_HEAD % (
         'Real-to-Sim mirroring: latency and lag-compensated kinematic '
         'agreement, by excitation regime',
         '|p{1.75cm}|c|c|c|c|')
     tex += (r'\textbf{Excitation} & \textbf{N} & \textbf{$|\Delta t|$ (ms)} & '
             r'\textbf{MAE (deg)} & \textbf{RMSE (deg)} \\' '\n' r'\hline' '\n')
-    label = {'drag teach': 'Drag-teach (0.4--33.2 deg)',
-             'GUI jog': 'GUI jog (2.9--3.9 deg)'}
+    label = {'drag teach': 'Drag-teach', 'GUI jog': 'GUI jog'}
     for cond in ('drag teach', 'GUI jog'):
         a = by_cond.get(cond)
         if a is None:
             continue
-        tex += (f'{label.get(cond, cond)} & {a["n"]} & '
+        tex += (f'{label[cond]} ({a["amp_min"]:.1f}--{a["amp_max"]:.1f} deg) & '
+                f'{a["n"]} & '
                 f'${a["lag_m"]:.1f} \\pm {a["lag_s"]:.1f}$ & '
                 f'${a["mae_m"]:.3f} \\pm {a["mae_s"]:.3f}$ & '
                 f'${a["rmse_m"]:.3f} \\pm {a["rmse_s"]:.3f}$ \\\\' '\n'
                 r'\hline' '\n')
     tex += _TAB_TAIL % 'tab:latency'
-    tex += ('% N = pares (captura, junta). Ambos os regimes medem o MESMO\n'
-            '% caminho Real-to-Sim: o probe detectou real_to_sim nas 7 capturas.\n')
+    sim_atrasa = {r['captura']: r['lag_ms'] < 0 for r in rows}
+    tex += ('% N = pares (captura, junta). Caminho Real-to-Sim (o SIM atrasa) em\n'
+            f'% {sum(sim_atrasa.values())} das {len(sim_atrasa)} capturas.\n')
     return tex
 
 
@@ -254,7 +258,7 @@ def _tex_joint_table(by_joint: dict[str, dict], cond: str,
     head = 'Digit' if subsystem == 'hand' else 'Joint'
     tex = _TAB_HEAD % (
         f'Per-joint agreement between the twin and the physical {noun} during '
-        'drag-teach mirroring, after compensating the measured lag',
+        f'{cond.replace(" ", "-")} mirroring, after compensating the measured lag',
         '|c|c|c|c|c|c|')
     tex += (rf'\textbf{{{head}}} & \textbf{{N}} & \textbf{{$|\Delta t|$ (ms)}} & '
             r'\textbf{MAE (deg)} & \textbf{max (deg)} & \textbf{$r$} \\' '\n'
@@ -303,7 +307,7 @@ def write_outputs(rows: list[dict], out_dir: str) -> tuple[str, str]:
     with open(tex_path, 'w') as fh:
         fh.write('% Gerado por `ros2 run touch_pack latency_report`.\n'
                  '% NÃO editar à mão — regerar após cada campanha.\n\n')
-        fh.write(_tex_condition_table(by_cond))
+        fh.write(_tex_condition_table(by_cond, rows))
         fh.write('\n')
         fh.write(_tex_joint_table(by_joint, cond_main, joint_order, subsystem))
     return csv_path, tex_path
