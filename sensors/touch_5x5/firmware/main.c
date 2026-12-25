@@ -1,8 +1,12 @@
+// O build Debug do CubeIDE usa -O0, e nele a ISR da última linha passa do
+// tempo entre disparos (CHANGELOG [17]). O pragma fica aqui, antes dos
+// includes, para valer qualquer que seja a configuração do projeto.
+#pragma GCC optimize ("O2")
+
 #include "stm32f7xx_hal.h"
 #include "usb_device.h"
 #include "usbd_cdc_if.h"
 #include <math.h>
-#include <stdio.h>
 #include <string.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -18,7 +22,6 @@
 #define COLS 5
 #define NUM_TAXELS (ROWS*COLS)
 #define DIFF_BUFFER 25
-static uint8_t row_mask = 0x1E;
 
 // IZH PARAMETERS
 
@@ -64,13 +67,15 @@ static uint8_t row_mask = 0x1E;
 //#define D_CN 31.761f
 //#define G_CN 6.310e+09f
 
-// Passo de integração dos Izhikevich, em MILISSEGUNDOS. Tem de ser o período
-// real da ISR: TIM6 a 1 MHz com período 199 dispara a cada 200 us, e cada
-// disparo roda um izhikevich_step por taxel. O valor antigo (0,10f) fazia o
-// modelo andar a METADE do tempo real — todas as taxas de disparo saíam com
-// fator 2. As constantes de ganho (G_RA, G_SA, G_CN*) foram ajustadas na
-// bancada CONTRA o passo errado: precisam de nova calibração.
+// Passo de integração dos Izhikevich, em MILISSEGUNDOS, e passos por FRAME.
+// Cada linha só é revisitada a cada 5 disparos do TIM6, então cada neurônio é
+// atualizado uma vez por frame: são precisos 5 passos de 0,2 ms para o modelo
+// andar 1 ms por frame. Com um passo só ele andava 5-6x mais devagar que o
+// tempo real. Um passo único de 1 ms seria grosseiro demais para o Euler. [18]
 #define DT 0.20f
+#define NEURON_SUBSTEPS 5
+
+#define TRIGGER_US 200U             // período do TIM6
 
 // Período NOMINAL de um frame 5x5 completo, em milissegundos: 5 linhas x
 // 200 us. Só semeia `frame_period_ms`, que é o MEDIDO: na bancada o frame
@@ -151,10 +156,29 @@ Taxel taxels[NUM_TAXELS];
 uint16_t adc_buffer[COLS];
 uint8_t current_row = 0;
 
-volatile uint8_t spike_flags_RA[NUM_TAXELS] = {0};
-volatile uint8_t spike_flags_SA[NUM_TAXELS] = {0};
+// Frame pronto, da ISR do ADC para o laço principal. A ISR só copia; quem monta
+// texto é o laço. [17]
+#define CN_MM_BIT 1U
+#define CN_RA_BIT 2U
+#define CN_SA_BIT 4U
 
-volatile uint16_t last_adc[NUM_TAXELS] = {0};
+typedef struct {
+    uint64_t t;                 // us, instante do fim do frame
+    uint32_t ra;                // bit i = taxel i disparou neste frame
+    uint32_t sa;
+    uint16_t adc[NUM_TAXELS];
+    uint8_t  cn;                // CN_*_BIT
+} Frame;
+
+#define FRAME_QUEUE 16U         // potência de 2; 16 ms de folga para o laço
+Frame frame_queue[FRAME_QUEUE];
+volatile uint32_t fq_head = 0;  // só a ISR escreve
+volatile uint32_t fq_tail = 0;  // só o laço escreve
+
+Frame cur_frame = {0};          // em montagem, só a ISR toca
+
+volatile uint32_t frames_lost = 0;      // fila cheia
+volatile uint32_t triggers_missed = 0;  // disparos do ADC que a ISR não atendeu
 
 float I_buffer[NUM_TAXELS][DIFF_BUFFER] = {0}; // corrente excitatória
 uint8_t I_index[NUM_TAXELS] = {0};
@@ -165,7 +189,7 @@ uint8_t I_index[NUM_TAXELS] = {0};
 // 20261109_103523). Re-zerar = reset da placa SEM nada encostado no sensor.
 float adc_base_sum[NUM_TAXELS] = {0};
 float adc_base[NUM_TAXELS] = {0};
-uint16_t base_frames = 0;           // < BASELINE_FRAMES: ainda medindo
+volatile uint16_t base_frames = 0;           // < BASELINE_FRAMES: ainda medindo
 
 float frame_period_ms = FRAME_PERIOD_MS;   // medido pelo TIM2, ver dI
 uint64_t last_frame_ts = 0;
@@ -193,22 +217,19 @@ void MX_TIM6_Init(void);
 void MX_TIM2_Init(void);
 void select_row(uint8_t row);
 void update_taxels(Taxel *t, uint16_t *adc, uint8_t row_idx);
-void process_spikes(void);
+void process_frames(void);
 bool usb_buffer_write(const char *data, uint16_t len);
 void usb_buffer_process(void);
 
-void send_adc_frame(uint64_t tstamp);
+void send_adc_frame(const uint16_t *adc, uint64_t tstamp);
 
 
 // =====================================================
 // SEÇÃO CRÍTICA
 // =====================================================
 //
-// Salva e restaura o PRIMASK em vez de chamar __enable_irq() cego. Sem isto,
-// uma seção crítica aninhada dentro de outra reabilitaria as interrupções ao
-// sair da interna — e aqui há aninhamento real: process_spikes() fecha as
-// interrupções para ler os flags e chama usb_buffer_write(), que as fecha de
-// novo.
+// Salva e restaura o PRIMASK em vez de chamar __enable_irq() cego, para poder
+// ser aninhada.
 
 static inline uint32_t irq_save(void)
 {
@@ -268,9 +289,7 @@ static uint64_t micros64(void)
 // FORMATADORES DECIMAIS
 // =====================================================
 //
-// snprintf com 25 conversões %d rodava DENTRO da ISR do ADC, a 1 kHz. Estes
-// formatadores fazem o mesmo trabalho em uma fração do tempo e produzem
-// exatamente os mesmos caracteres, então o protocolo não muda. [9]
+// Mesmos caracteres do snprintf, em uma fração do tempo. [9]
 
 /* Escreve `v` em decimal em `out`. Devolve quantos caracteres escreveu. */
 static uint16_t u32_to_dec(uint32_t v, char *out)
@@ -324,15 +343,9 @@ static uint16_t u64_to_dec(uint64_t v, char *out)
     return n;
 }
 
-/* Fecha uma linha com "t=<micros>\r\n".
- *
- * `cap` é o tamanho do buffer e NÃO é decorativo: snprintf_len() devolve
- * cap-1 quando o snprintf trunca, e escrever o timestamp a partir dali
- * passaria 24 bytes do fim do array. Quando o timestamp não cabe no que
- * sobrou, o OFFSET é recuado para que ele caiba: a linha perde caracteres do
- * payload mas continua terminando em "t=<n>\r\n", que é o que o parser do PC
- * procura (`parts[-1]` em touch_source.py). Linha curta o host conta como
- * frame ruim; linha sem timestamp ele não conta de jeito nenhum. */
+/* Fecha uma linha com "t=<micros>\r\n". `cap` é o tamanho do buffer: se o
+ * timestamp não couber, o offset recua para que ele caiba, e a linha continua
+ * terminando em "t=<n>\r\n", que é o que o parser do PC procura. */
 #define APPEND_TS_MAX 24U   /* "t=" + 20 digitos + CRLF */
 
 static uint16_t append_ts(char *buf, uint16_t off, uint16_t cap, uint64_t t)
@@ -361,24 +374,6 @@ static uint16_t append_ts(char *buf, uint16_t off, uint16_t cap, uint64_t t)
     return (uint16_t)(off + k);
 }
 
-/* snprintf devolve o tamanho que a string TERIA — pode passar do buffer.
- * Usar esse valor num memcpy/usb_buffer_write lê além do array. [10] */
-static uint16_t snprintf_len(int n, size_t cap)
-{
-    if (n < 0)
-    {
-        return 0;
-    }
-
-    if ((size_t)n >= cap)
-    {
-        return (uint16_t)(cap - 1U);   // snprintf terminou em cap-1 + '\0'
-    }
-
-    return (uint16_t)n;
-}
-
-
 // VER VALOR POSIÇÃO DA PRIMEIRA
 void init_template(void)
 {
@@ -397,21 +392,12 @@ void init_template(void)
 // USB BUFFER — ESCRITA
 // =====================================================
 //
-// Duas correções num só lugar:
+// Só o laço principal escreve e drena este ring; a ISR do ADC entrega frames
+// por frame_queue. Por isso não há seção crítica aqui: copiar uma rajada com
+// as interrupções fechadas segurava a ISR do ADC. [17]
 //
-// [2] Seção crítica. `usb_buffer_write` tem DOIS produtores concorrentes: a
-//     ISR do ADC (send_adc_frame e as linhas CN_*) e o laço principal
-//     (process_spikes, FORCE, boot). O par
-//         usb_tx_buffer[usb_head] = c;  usb_head = next;
-//     não é atômico: uma ISR caindo entre as duas instruções escrevia no
-//     mesmo índice e tinha o seu byte sobrescrito — caracteres de uma linha
-//     apareciam no meio de outra.
-//
-// [3] All-or-nothing. A versão antiga copiava byte a byte e dava `break` ao
-//     encher, cortando a linha no meio: o PC recebia um frame truncado e o
-//     contava em `frames_bad`. Agora a mensagem só entra se couber inteira;
-//     se não couber, é descartada por completo e contabilizada. Frame que
-//     chega, chega íntegro.
+// [3] All-or-nothing: a mensagem só entra se couber inteira; se não couber, é
+//     descartada por completo e contabilizada. Frame que chega, chega íntegro.
 //
 // Devolve true se a mensagem entrou no buffer.
 
@@ -421,8 +407,6 @@ bool usb_buffer_write(const char *data, uint16_t len)
     {
         return true;
     }
-
-    uint32_t primask = irq_save();
 
     uint16_t head = usb_head;
     uint16_t tail = usb_tail;
@@ -435,7 +419,6 @@ bool usb_buffer_write(const char *data, uint16_t len)
     if (len > free_space)
     {
         usb_dropped++;
-        irq_restore(primask);
         return false;
     }
 
@@ -446,8 +429,6 @@ bool usb_buffer_write(const char *data, uint16_t len)
     }
 
     usb_head = head;
-
-    irq_restore(primask);
 
     return true;
 }
@@ -503,7 +484,7 @@ void usb_buffer_process(void)
 
     uint16_t len = 0;
     uint16_t temp_tail = usb_tail;
-    uint16_t head = usb_head;      // snapshot: a ISR pode avançá-lo aqui
+    uint16_t head = usb_head;
 
     while (temp_tail != head && len < USB_TX_CHUNK)
     {
@@ -533,12 +514,7 @@ void usb_buffer_process(void)
     }
 }
 
-// SELECT ROW
-static inline uint8_t row5(uint8_t v)
-{
-    return ((v << 1) | (v >> 4)) & 0x1F;
-}
-
+// SELECT ROW: nível baixo no pino da linha ativa.
 const uint8_t row_masks[ROWS] = {
     0b11110,
     0b11101,
@@ -547,45 +523,17 @@ const uint8_t row_masks[ROWS] = {
     0b01111
 };
 
-/* ATENÇÃO — o parâmetro `row` NÃO seleciona a linha: a função roda uma
- * máscara estática. Isso está PRESERVADO de propósito. Amarrar a máscara a
- * `row` mudaria qual taxel físico responde por cada índice do frame 5x5,
- * invalidando a calibração e as gravações já existentes. É uma correção de
- * bancada, com o sensor na mão, não de escrivaninha — está no CHANGELOG.md.
- *
- * O que `row` passou a fazer é VIGIAR essa escolha. `row_mask` roda por conta
- * própria e `current_row` roda por conta própria; um callback de ADC perdido
- * ou repetido desfasa os dois PERMANENTEMENTE, e o frame 5x5 continua saindo
- * bem formado — só que com os taxels rotacionados. Era a única falha aqui que
- * não tinha sintoma. Agora tem: uma linha "ROWSYNC ERR", uma vez.
- *
- * A máscara escrita é sempre a da PRÓXIMA linha (a escrita de agora vale para
- * a conversão seguinte), então em fase vale
- *     row_mask == row_masks[(row + 1) % ROWS].
- * A chamada de priming do main() entra fora de fase por construção, daí o
- * `armed`. */
 void select_row(uint8_t row)
 {
-    static bool armed = false;
-    static bool reported = false;
+    uint8_t mask = row_masks[row];
 
-    if (armed && !reported &&
-        (row >= ROWS || row_mask != row_masks[(row + 1U) % ROWS]))
-    {
-        reported = true;
-        usb_buffer_write("ROWSYNC ERR\r\n", 13);
-    }
-
-    armed = true;
-
-    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_10, (row_mask & (1<<0)) ? GPIO_PIN_SET : GPIO_PIN_RESET);
-    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_5,  (row_mask & (1<<1)) ? GPIO_PIN_SET : GPIO_PIN_RESET);
-    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_3,  (row_mask & (1<<2)) ? GPIO_PIN_SET : GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_10, (mask & (1<<0)) ? GPIO_PIN_SET : GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_5,  (mask & (1<<1)) ? GPIO_PIN_SET : GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_3,  (mask & (1<<2)) ? GPIO_PIN_SET : GPIO_PIN_RESET);
     // Bits 3/4 cruzados de propósito: na bancada (23/10/2026) as linhas
     // físicas 0 e 1 do heatmap vinham trocadas = linhas 3/4 do frame.
-    HAL_GPIO_WritePin(GPIOC, GPIO_PIN_0,  (row_mask & (1<<3)) ? GPIO_PIN_SET : GPIO_PIN_RESET);
-    HAL_GPIO_WritePin(GPIOC, GPIO_PIN_3,  (row_mask & (1<<4)) ? GPIO_PIN_SET : GPIO_PIN_RESET);
-    row_mask = row5(row_mask);
+    HAL_GPIO_WritePin(GPIOC, GPIO_PIN_0,  (mask & (1<<3)) ? GPIO_PIN_SET : GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(GPIOC, GPIO_PIN_3,  (mask & (1<<4)) ? GPIO_PIN_SET : GPIO_PIN_RESET);
 }
 
 // Modelo de Izhikevith
@@ -604,6 +552,21 @@ bool izhikevich_step(float *v, float *u, float I,
     }
 
     return false;
+}
+
+/* Avança o neurônio um frame inteiro. True se disparou: no máximo um spike por
+ * frame é reportado, mesmo que o modelo dispare em mais de um passo. [18] */
+static bool izhikevich_frame(float *v, float *u, float I,
+                             float a, float b, float c, float d)
+{
+    bool spike = false;
+
+    for (int k = 0; k < NEURON_SUBSTEPS; k++)
+    {
+        spike |= izhikevich_step(v, u, I, a, b, c, d);
+    }
+
+    return spike;
 }
 
 void update_taxels(Taxel *t, uint16_t *adc, uint8_t row_idx)
@@ -628,7 +591,7 @@ void update_taxels(Taxel *t, uint16_t *adc, uint8_t row_idx)
         {
             // Medindo o repouso: neurônios parados, frame segue para o PC.
             adc_base_sum[global_idx] += (float)adc[i];
-            last_adc[global_idx] = adc[i];
+            cur_frame.adc[global_idx] = adc[i];
             continue;
         }
 
@@ -676,7 +639,7 @@ void update_taxels(Taxel *t, uint16_t *adc, uint8_t row_idx)
         // NEURÔNIO RA
         // =====================================================
 
-        bool spike_ra = izhikevich_step(
+        bool spike_ra = izhikevich_frame(
             &t[i].v_RA,
             &t[i].u_RA,
             I_RA,
@@ -688,7 +651,7 @@ void update_taxels(Taxel *t, uint16_t *adc, uint8_t row_idx)
 
         if (spike_ra)
         {
-            spike_flags_RA[global_idx] = 1;
+            cur_frame.ra |= 1UL << global_idx;
             template_idx_RA[global_idx] = 1;
         }
 
@@ -696,7 +659,7 @@ void update_taxels(Taxel *t, uint16_t *adc, uint8_t row_idx)
         // NEURÔNIO SA
         // =====================================================
 
-        bool spike_sa = izhikevich_step(
+        bool spike_sa = izhikevich_frame(
             &t[i].v_SA,
             &t[i].u_SA,
             I_SA,
@@ -708,7 +671,7 @@ void update_taxels(Taxel *t, uint16_t *adc, uint8_t row_idx)
 
         if (spike_sa)
         {
-            spike_flags_SA[global_idx] = 1;
+            cur_frame.sa |= 1UL << global_idx;
             template_idx_SA[global_idx] = 1;
         }
 
@@ -769,7 +732,7 @@ void update_taxels(Taxel *t, uint16_t *adc, uint8_t row_idx)
         I_total_MM += I_ra;
         I_total_MM += I_sa;
 
-        last_adc[global_idx] = adc[i];
+        cur_frame.adc[global_idx] = adc[i];
     }
 
     // =========================================================
@@ -787,6 +750,18 @@ void update_taxels(Taxel *t, uint16_t *adc, uint8_t row_idx)
         {
             frame_period_ms +=
                 0.01f * ((float)dt_us * 0.001f - frame_period_ms);
+        }
+
+        // TIM2 e TIM6 saem do mesmo clock: frame com mais de ROWS disparos de
+        // duração é disparo que a ISR não atendeu. Vai no STAT. [17]
+        if (last_frame_ts != 0 && dt_us < 1000000U)
+        {
+            uint32_t n =
+                ((uint32_t)dt_us + TRIGGER_US / 2U) / TRIGGER_US;
+            if (n > ROWS)
+            {
+                triggers_missed += n - ROWS;
+            }
         }
         last_frame_ts = tstamp;
 
@@ -834,7 +809,7 @@ void update_taxels(Taxel *t, uint16_t *adc, uint8_t row_idx)
         // CUNEIFORME MULTIMODAL
         // =====================================================
 
-        bool spike_mm = izhikevich_step(
+        bool spike_mm = izhikevich_frame(
             &CN.v_CN,
             &CN.u_CN,
             I_final_MM,
@@ -849,7 +824,7 @@ void update_taxels(Taxel *t, uint16_t *adc, uint8_t row_idx)
         // CUNEIFORME RA
         // =====================================================
 
-        bool spike_fast = izhikevich_step(
+        bool spike_fast = izhikevich_frame(
             &CNF.v_CNF,
             &CNF.u_CNF,
             I_final_RA,
@@ -864,7 +839,7 @@ void update_taxels(Taxel *t, uint16_t *adc, uint8_t row_idx)
         // CUNEIFORME SA
         // =====================================================
 
-        bool spike_slow = izhikevich_step(
+        bool spike_slow = izhikevich_frame(
             &CNS.v_CNS,
             &CNS.u_CNS,
             I_final_SA,
@@ -875,42 +850,27 @@ void update_taxels(Taxel *t, uint16_t *adc, uint8_t row_idx)
         );
 
         // =====================================================
-        // DEBUG USB
+        // ENTREGA O FRAME AO LAÇO PRINCIPAL
         // =====================================================
-        //
-        // Linhas montadas sem snprintf: estamos dentro da ISR do ADC. O texto
-        // gerado é idêntico ao de antes ("CN_MM,t=<us>\r\n").
 
-        if (spike_mm || spike_fast || spike_slow)
+        cur_frame.t = tstamp;
+        cur_frame.cn = (spike_mm   ? CN_MM_BIT : 0U) |
+                       (spike_fast ? CN_RA_BIT : 0U) |
+                       (spike_slow ? CN_SA_BIT : 0U);
+
+        if (fq_head - fq_tail < FRAME_QUEUE)
         {
-            char msg[48];
-            uint16_t n;
-
-            if (spike_mm)
-            {
-                memcpy(msg, "CN_MM,", 6);
-                n = append_ts(msg, 6, sizeof(msg), tstamp);
-                usb_buffer_write(msg, n);
-            }
-
-            if (spike_fast)
-            {
-                memcpy(msg, "CN_RA,", 6);
-                n = append_ts(msg, 6, sizeof(msg), tstamp);
-                usb_buffer_write(msg, n);
-            }
-
-            if (spike_slow)
-            {
-                memcpy(msg, "CN_SA,", 6);
-                n = append_ts(msg, 6, sizeof(msg), tstamp);
-                usb_buffer_write(msg, n);
-            }
+            frame_queue[fq_head % FRAME_QUEUE] = cur_frame;
+            __DMB();                // conteúdo visível antes do índice
+            fq_head++;
+        }
+        else
+        {
+            frames_lost++;
         }
 
-
-        // ENVIA ADC COMPLETO 5x5 A CADA FRAME
-        send_adc_frame(tstamp);
+        cur_frame.ra = 0U;
+        cur_frame.sa = 0U;
 
         // =====================================================
         // RESET
@@ -926,72 +886,64 @@ void update_taxels(Taxel *t, uint16_t *adc, uint8_t row_idx)
                       GPIO_PIN_RESET);
 }
 
-// PROCESS SPIKES
-void process_spikes(void)
+// "<nome>,t=<us>\r\n"
+static void send_cn_line(const char *name, uint64_t tstamp)
 {
-    // 25 taxels x 2 (RA+SA) x ~40 B = ~2 KB no pior caso. O buffer tem folga,
-    // mas o limite passou a ser verificado: a versão antiga fazia memcpy no
-    // batch sem nunca comparar batch_count com o tamanho do array.
-    static char batch_msg[2560];
-    static uint16_t batch_count = 0;
+    char msg[48];
 
-    char msg[80];
-    uint64_t tstamp = micros64();
+    memcpy(msg, name, 6);           // "CN_xx,"
+    usb_buffer_write(msg, append_ts(msg, 6, sizeof(msg), tstamp));
+}
 
-    for (int i = 0; i < NUM_TAXELS; i++)
+// "RA,idx=<i>,adc=<v>,t=<us>\r\n"
+static void send_spike_line(const char *name, int idx, uint16_t adc,
+                            uint64_t tstamp)
+{
+    char msg[64];
+    uint16_t off = 7;
+
+    memcpy(msg, name, 7);           // "RA,idx="
+    off += u32_to_dec((uint32_t)idx, msg + off);
+    memcpy(msg + off, ",adc=", 5);
+    off += 5;
+    off += u32_to_dec(adc, msg + off);
+    msg[off++] = ',';
+
+    usb_buffer_write(msg, append_ts(msg, off, sizeof(msg), tstamp));
+}
+
+// Transforma em texto os frames que a ISR deixou na fila. Todas as linhas de um
+// frame levam o instante DELE, não o do envio.
+void process_frames(void)
+{
+    while (fq_tail != fq_head)
     {
-        // Ler e zerar tem de ser ATÔMICO: a ISR do ADC marca estes flags. Um
-        // spike que chegasse entre o teste e o zeramento era perdido sem
-        // deixar rastro — `volatile` ordena o acesso, não o torna indivisível.
-        uint32_t primask = irq_save();
-        bool had_ra = spike_flags_RA[i];
-        spike_flags_RA[i] = 0;
-        bool had_sa = spike_flags_SA[i];
-        spike_flags_SA[i] = 0;
-        irq_restore(primask);
+        __DMB();                    // índice lido antes do conteúdo
+        const Frame *f = &frame_queue[fq_tail % FRAME_QUEUE];
 
-        if (had_ra)
+        if (f->cn & CN_MM_BIT) send_cn_line("CN_MM,", f->t);
+        if (f->cn & CN_RA_BIT) send_cn_line("CN_RA,", f->t);
+        if (f->cn & CN_SA_BIT) send_cn_line("CN_SA,", f->t);
+
+        send_adc_frame(f->adc, f->t);
+
+        for (int i = 0; i < NUM_TAXELS; i++)
         {
-            int raw = snprintf(msg, sizeof(msg),
-                               "RA,idx=%d,adc=%d,", i, last_adc[i]);
-            uint16_t n = snprintf_len(raw, sizeof(msg));
-            n = append_ts(msg, n, sizeof(msg), tstamp);
-
-            if ((size_t)(batch_count + n) <= sizeof(batch_msg))
-            {
-                memcpy(batch_msg + batch_count, msg, n);
-                batch_count += n;
-            }
+            if (f->ra & (1UL << i)) send_spike_line("RA,idx=", i, f->adc[i], f->t);
+            if (f->sa & (1UL << i)) send_spike_line("SA,idx=", i, f->adc[i], f->t);
         }
 
-        if (had_sa)
-        {
-            int raw = snprintf(msg, sizeof(msg),
-                               "SA,idx=%d,adc=%d,", i, last_adc[i]);
-            uint16_t n = snprintf_len(raw, sizeof(msg));
-            n = append_ts(msg, n, sizeof(msg), tstamp);
-
-            if ((size_t)(batch_count + n) <= sizeof(batch_msg))
-            {
-                memcpy(batch_msg + batch_count, msg, n);
-                batch_count += n;
-            }
-        }
-    }
-
-    if (batch_count > 0)
-    {
-        usb_buffer_write(batch_msg, batch_count);
-        batch_count = 0;
+        __DMB();
+        fq_tail++;                  // só agora a ISR pode reusar a posição
+        usb_buffer_process();
     }
 }
 
-/* "ADC,v0,...,v24,t=<us>\r\n" — mesmos caracteres de antes, montados sem as
- * 25 conversões %d do snprintf, que rodavam dentro da ISR a 1 kHz. [9]
+/* "ADC,v0,...,v24,t=<us>\r\n" — mesmos caracteres de antes. [9]
  *
  * Pior caso: 4 ("ADC,") + 25*5 (4 dígitos + vírgula) + 2 ("t=") + 20
  * (microssegundos de 64 bits) + 2 (CRLF) = 153 B. */
-void send_adc_frame(uint64_t tstamp)
+void send_adc_frame(const uint16_t *adc, uint64_t tstamp)
 {
     char msg[192];
     uint16_t off = 0;
@@ -1001,7 +953,7 @@ void send_adc_frame(uint64_t tstamp)
 
     for (int i = 0; i < NUM_TAXELS; i++)
     {
-        off += u32_to_dec((uint32_t)last_adc[i], msg + off);
+        off += u32_to_dec(adc[i], msg + off);
         msg[off++] = ',';
     }
 
@@ -1010,26 +962,50 @@ void send_adc_frame(uint64_t tstamp)
     usb_buffer_write(msg, off);
 }
 
-/* "STAT,drop=<n>,t=<us>\r\n" — quantas linhas o ring buffer descartou desde
- * o boot. O descarte antes era mudo: o PC só via o frame sumir e somava em
- * frames_bad, sem saber se a perda foi no firmware ou no link. [5] */
+/* "STAT,drop=<n>,miss=<n>,lost=<n>,t=<us>\r\n", acumulados desde o boot:
+ *   drop  linhas que não couberam no ring USB (host lento ou porta fechada) [5]
+ *   miss  disparos do ADC que a ISR não atendeu a tempo [17]
+ *   lost  frames descartados porque o laço principal não esvaziou a fila [17]
+ * Em operação normal, com o PC lendo a porta, os três ficam parados. */
 static void send_stat_line(void)
 {
-    char msg[64];
-    uint16_t off = 0;
+    char msg[96];
+    uint16_t off = 10;
 
     memcpy(msg, "STAT,drop=", 10);
-    off = 10;
-
-    // Leitura de 32 bits alinhada já é indivisível no Cortex-M7.
-    uint32_t dropped = usb_dropped;
-
-    off += u32_to_dec(dropped, msg + off);
+    off += u32_to_dec(usb_dropped, msg + off);
+    memcpy(msg + off, ",miss=", 6);
+    off += 6;
+    off += u32_to_dec(triggers_missed, msg + off);
+    memcpy(msg + off, ",lost=", 6);
+    off += 6;
+    off += u32_to_dec(frames_lost, msg + off);
     msg[off++] = ',';
 
-    off = append_ts(msg, off, sizeof(msg), micros64());
+    usb_buffer_write(msg, append_ts(msg, off, sizeof(msg), micros64()));
+}
 
-    usb_buffer_write(msg, off);
+/* "BASE,v0,...,v24,t=<us>\r\n": o repouso medido no boot. Taxel bem abaixo do
+ * habitual = havia algo encostado no sensor; resete a placa sem contato. [17] */
+static void send_base_line(void)
+{
+    char msg[192];
+    uint16_t off = 5;
+
+    if (base_frames < BASELINE_FRAMES)
+    {
+        return;                     // ainda medindo
+    }
+
+    memcpy(msg, "BASE,", 5);
+
+    for (int i = 0; i < NUM_TAXELS; i++)
+    {
+        off += u32_to_dec((uint32_t)(adc_base[i] + 0.5f), msg + off);
+        msg[off++] = ',';
+    }
+
+    usb_buffer_write(msg, append_ts(msg, off, sizeof(msg), micros64()));
 }
 
 // CALLBACK ADC
@@ -1041,7 +1017,9 @@ void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *hadc)
 
         ///////////////////////////
 
-        select_row(current_row); //Seleciona linha antes de processar ADC
+        // adc_buffer já tem current_row; liga a PRÓXIMA linha antes de processar,
+        // para ela assentar até o próximo disparo.
+        select_row((current_row + 1) % ROWS);
         update_taxels(&taxels[current_row * COLS], adc_buffer, current_row);
         current_row = (current_row + 1) % ROWS;
 
@@ -1052,6 +1030,11 @@ void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *hadc)
 
 int main(void)
 {
+    // O código roda da flash em 0x08000000 (AXIM), com 5 wait states: ali quem
+    // acelera é o I-cache, não o ART. O D-cache fica desligado de propósito,
+    // porque o DMA escreve em adc_buffer. [17]
+    SCB_EnableICache();
+
     HAL_Init();
 
     SystemClock_Config();
@@ -1100,6 +1083,10 @@ int main(void)
         COLS
     );
 
+    // A HAL liga também a interrupção de meia transferência, que aqui não
+    // serve para nada e custa uma ISR a mais por linha.
+    __HAL_DMA_DISABLE_IT(&hdma_adc1, DMA_IT_HT);
+
     usb_buffer_write(
         "BOOT OK\r\n",
         9
@@ -1109,7 +1096,7 @@ int main(void)
 
     while (1)
     {
-        process_spikes();
+        process_frames();
 
         uint32_t now = HAL_GetTick();
 
@@ -1117,6 +1104,7 @@ int main(void)
         {
             last_stat_send = now;
             send_stat_line();
+            send_base_line();
         }
 
         // Uma chamada por volta. A segunda que existia aqui era placebo: ela
@@ -1189,11 +1177,8 @@ void MX_DMA_Init(void)
     HAL_DMA_Init(&hdma_adc1);
     __HAL_LINKDMA(&hadc1, DMA_Handle, hdma_adc1);
 
-    // Prioridade 5, não 0. Na 0 esta ISR era a mais alta do sistema, acima
-    // do OTG_FS: a cada 1 ms ela roda o passo de 25 neurônios e monta os 153
-    // bytes do frame ADC, e enquanto isso o USB não era atendido. Agora o
-    // OTG_FS (que fica na 0 por padrão do CubeMX) a preempta; a ISR do ADC
-    // continua com 200 us de folga para terminar.
+    // Prioridade 5, não 0: o OTG_FS (0, padrão do CubeMX) a preempta, para o
+    // USB não esperar o cálculo dos neurônios.
     HAL_NVIC_SetPriority(DMA2_Stream0_IRQn, 5, 0);
     HAL_NVIC_EnableIRQ(DMA2_Stream0_IRQn);
 }
