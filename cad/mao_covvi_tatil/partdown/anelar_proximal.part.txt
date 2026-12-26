@@ -1,0 +1,14 @@
+partdown 3
+part "Anelar, primeiro segmento" {
+  bought
+  designation ""
+  material "Silicone rubber over aluminium frame" (density: 1700 kg/m3)
+  color "#3b3b3a"
+  // Modelado a partir das fotos e da superfície da capa usada na tese.
+  malha = import("anelar_proximal.stl")
+  frame eixo = place(origin: [16.2024 mm, -10.8908 mm, 94.3769 mm], z: [-0.990465, -0.133272, 0.034899], x: [-0.035214, 0.000000, -0.999380])
+  frame eixo_anelar_distal = place(origin: [17.6223 mm, -12.9960 mm, 126.2760 mm], z: [-0.990465, -0.133272, 0.034899], x: [-0.035214, 0.000000, -0.999380])
+  frame org = place(origin: [0, 0, 0], z: [0.000000, 0.000000, 1.000000], x: [1.000000, 0.000000, 0.000000])
+  frame no = place(origin: [19.9441 mm, -26.0983 mm, 109.2928 mm], z: [0.251646, -0.951610, 0.176265], x: [0.967695, 0.245047, -0.059676])
+  frame laco_a_anelar = place(origin: [18.8388 mm, -24.1317 mm, 121.1500 mm], z: [-0.990413, -0.134733, 0.030480], x: [0.038730, -0.059043, 0.997504])
+}

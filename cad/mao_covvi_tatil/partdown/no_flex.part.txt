@@ -1,0 +1,10 @@
+partdown 3
+part "PCB flexível, região do nó" {
+  bought
+  designation ""
+  material "Polyimide" (density: 1420 kg/m3)
+  color "#b8781c"
+  // Malha exata do arquivo da placa do dedo.
+  malha = import("no_flex.stl")
+  frame org = place(origin: [0, 0, 0], z: [0.000000, 0.000000, 1.000000], x: [1.000000, 0.000000, 0.000000])
+}

@@ -1,0 +1,11 @@
+partdown 3
+part "Capa: gomo 1 do anelar" {
+  bought
+  designation ""
+  material "Silicone rubber" (density: 1150 kg/m3)
+  color "#1e1f21"
+  // Modelado a partir das fotos e da superfície da capa usada na tese.
+  malha = import("anel_anelar_0.stl")
+  frame eixo = place(origin: [17.6223 mm, -12.9960 mm, 126.2760 mm], z: [-0.990465, -0.133272, 0.034899], x: [-0.035214, 0.000000, -0.999380])
+  frame org = place(origin: [0, 0, 0], z: [0.000000, 0.000000, 1.000000], x: [1.000000, 0.000000, 0.000000])
+}

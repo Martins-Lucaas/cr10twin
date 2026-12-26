@@ -1,0 +1,14 @@
+partdown 3
+part "Raiz do polegar com a capa" {
+  bought
+  designation ""
+  material "Silicone rubber over aluminium frame" (density: 1700 kg/m3)
+  color "#2a2b2d"
+  // Modelado a partir das fotos e da superfície da capa usada na tese.
+  malha = import("polegar_base.stl")
+  frame eixo = place(origin: [-24.2385 mm, 12.5509 mm, 22.9191 mm], z: [0.000000, 0.000000, -1.000000], x: [1.000000, 0.000000, 0.000000])
+  frame eixo_polegar_proximal = place(origin: [-45.9526 mm, 10.4076 mm, 21.6626 mm], z: [-0.148668, 0.980235, -0.130526], x: [0.000000, 0.131993, 0.991251])
+  frame org = place(origin: [0, 0, 0], z: [0.000000, 0.000000, 1.000000], x: [1.000000, 0.000000, 0.000000])
+  frame laco_cauda_polegar = place(origin: [-48.8633 mm, 9.2152 mm, 8.4273 mm], z: [-0.148797, 0.980232, -0.130400], x: [-0.753364, -0.026951, 0.657052])
+  frame laco_b_polegar = place(origin: [-49.4059 mm, 13.3015 mm, 7.9471 mm], z: [-0.148797, 0.980232, -0.130400], x: [-0.753364, -0.026951, 0.657052])
+}

@@ -1,0 +1,10 @@
+partdown 3
+part "LED D3: verde, energia" {
+  bought
+  designation ""
+  material "Epoxy" (density: 1200 kg/m3)
+  color "#9fdcae"
+  // Malha gerada dos arquivos da placa e da rota das fitas do projeto.
+  malha = import("led_d3.stl")
+  frame org = place(origin: [0, 0, 0], z: [0.000000, 0.000000, 1.000000], x: [1.000000, 0.000000, 0.000000])
+}

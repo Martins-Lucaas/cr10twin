@@ -1,0 +1,11 @@
+partdown 3
+part "Mindinho, ponta rígida" {
+  bought
+  designation ""
+  material "Glass-filled nylon" (density: 1350 kg/m3)
+  color "#3b3b3a"
+  // Modelado a partir das fotos e da superfície da capa usada na tese.
+  malha = import("mindinho_distal.stl")
+  frame eixo = place(origin: [36.0330 mm, -7.3220 mm, 107.8848 mm], z: [-0.978611, -0.177246, 0.104422], x: [-0.106102, 0.000000, -0.994355])
+  frame org = place(origin: [0, 0, 0], z: [0.000000, 0.000000, 1.000000], x: [1.000000, 0.000000, 0.000000])
+}

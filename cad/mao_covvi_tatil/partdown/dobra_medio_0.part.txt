@@ -1,0 +1,11 @@
+partdown 3
+part "Capa: prega 1 na base do médio" {
+  bought
+  designation ""
+  material "Silicone rubber" (density: 1150 kg/m3)
+  color "#1e1f21"
+  // Modelado a partir das fotos e da superfície da capa usada na tese.
+  malha = import("dobra_medio_0.stl")
+  frame eixo = place(origin: [-3.3558 mm, -15.5403 mm, 94.3765 mm], z: [-0.991069, -0.133353, 0.000000], x: [-0.000000, 0.000000, -1.000000])
+  frame org = place(origin: [0, 0, 0], z: [0.000000, 0.000000, 1.000000], x: [1.000000, 0.000000, 0.000000])
+}

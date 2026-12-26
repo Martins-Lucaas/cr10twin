@@ -1,0 +1,11 @@
+partdown 3
+part "Capa: dobra 3 da membrana do polegar" {
+  bought
+  designation ""
+  material "Silicone rubber" (density: 1150 kg/m3)
+  color "#1e1f21"
+  // Modelado a partir das fotos e da superfície da capa usada na tese.
+  malha = import("membrana_2.stl")
+  frame eixo = place(origin: [-24.2385 mm, 12.5509 mm, 22.9191 mm], z: [0.000000, 0.000000, -1.000000], x: [1.000000, 0.000000, 0.000000])
+  frame org = place(origin: [0, 0, 0], z: [0.000000, 0.000000, 1.000000], x: [1.000000, 0.000000, 0.000000])
+}

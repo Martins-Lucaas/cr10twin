@@ -1,0 +1,14 @@
+partdown 3
+part "Polegar, primeiro segmento com a capa" {
+  bought
+  designation ""
+  material "Silicone rubber over aluminium frame" (density: 1700 kg/m3)
+  color "#2a2b2d"
+  // Modelado a partir das fotos e da superfície da capa usada na tese.
+  malha = import("polegar_proximal.stl")
+  frame eixo = place(origin: [-45.9526 mm, 10.4076 mm, 21.6626 mm], z: [-0.148668, 0.980235, -0.130526], x: [0.000000, 0.131993, 0.991251])
+  frame eixo_polegar_distal = place(origin: [-86.0853 mm, 10.2035 mm, 67.2688 mm], z: [-0.148668, 0.980235, -0.130526], x: [0.000000, 0.131993, 0.991251])
+  frame org = place(origin: [0, 0, 0], z: [0.000000, 0.000000, 1.000000], x: [1.000000, 0.000000, 0.000000])
+  frame no = place(origin: [-85.1767 mm, 6.8017 mm, 39.0773 mm], z: [-0.758439, -0.174858, -0.627836], x: [0.130753, -0.984649, 0.115705])
+  frame laco_a_polegar = place(origin: [-92.9642 mm, 8.1593 mm, 48.1989 mm], z: [-0.154034, 0.980226, -0.124217], x: [-0.928303, -0.100511, 0.357981])
+}

@@ -1,0 +1,10 @@
+partdown 3
+part "Componentes do nó: cristal e marcação" {
+  bought
+  designation ""
+  material "LCP" (density: 1600 kg/m3)
+  color "#ece9dd"
+  // Malha exata do arquivo da placa do dedo.
+  malha = import("no_letras.stl")
+  frame org = place(origin: [0, 0, 0], z: [0.000000, 0.000000, 1.000000], x: [1.000000, 0.000000, 0.000000])
+}

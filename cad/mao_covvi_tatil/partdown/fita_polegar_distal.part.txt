@@ -1,0 +1,10 @@
+partdown 3
+part "PCB flexível do polegar: fita no segundo segmento" {
+  bought
+  designation ""
+  material "Polyimide" (density: 1420 kg/m3)
+  color "#b8781c"
+  // Malha gerada dos arquivos da placa e da rota das fitas do projeto.
+  malha = import("fita_polegar_distal.stl")
+  frame org = place(origin: [0, 0, 0], z: [0.000000, 0.000000, 1.000000], x: [1.000000, 0.000000, 0.000000])
+}

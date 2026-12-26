@@ -1,0 +1,24 @@
+partdown 3
+part "Palma com a capa de borracha" {
+  bought
+  designation ""
+  material "Silicone rubber over aluminium frame" (density: 1700 kg/m3)
+  color "#2a2b2d"
+  // Modelado a partir das fotos e da superfície da capa usada na tese.
+  malha = import("base.stl")
+  frame eixo_polegar_base = place(origin: [-24.2385 mm, 12.5509 mm, 22.9191 mm], z: [0.000000, 0.000000, -1.000000], x: [1.000000, 0.000000, 0.000000])
+  frame eixo_indicador_proximal = place(origin: [-23.1018 mm, -14.7580 mm, 91.3578 mm], z: [-0.993581, -0.100299, -0.052307], x: [0.052572, 0.000000, -0.998617])
+  frame eixo_medio_proximal = place(origin: [-3.3558 mm, -15.5403 mm, 94.3765 mm], z: [-0.991069, -0.133353, 0.000000], x: [-0.000000, 0.000000, -1.000000])
+  frame eixo_anelar_proximal = place(origin: [16.2024 mm, -10.8908 mm, 94.3769 mm], z: [-0.990465, -0.133272, 0.034899], x: [-0.035214, 0.000000, -0.999380])
+  frame eixo_mindinho_proximal = place(origin: [32.9171 mm, -3.9458 mm, 84.3286 mm], z: [-0.978611, -0.177246, 0.104422], x: [-0.106102, 0.000000, -0.994355])
+  frame org = place(origin: [0, 0, 0], z: [0.000000, 0.000000, 1.000000], x: [1.000000, 0.000000, 0.000000])
+  frame laco_cauda_indicador = place(origin: [-20.8240 mm, -37.6015 mm, 83.7605 mm], z: [-0.993494, -0.100748, -0.053104], x: [-0.037012, -0.155349, 0.987166])
+  frame laco_b_indicador = place(origin: [-33.9244 mm, -10.7994 mm, 88.7442 mm], z: [-0.993583, -0.100285, -0.052300], x: [-0.047803, -0.046732, 0.997763])
+  frame laco_cauda_medio = place(origin: [-1.1185 mm, -35.6610 mm, 93.4120 mm], z: [-0.991129, -0.132903, 0.000732], x: [0.034074, -0.248775, 0.967962])
+  frame laco_b_medio = place(origin: [-15.8426 mm, -1.3261 mm, 94.6389 mm], z: [-0.991068, -0.133354, 0.000005], x: [0.088915, -0.660773, 0.745301])
+  frame laco_cauda_anelar = place(origin: [19.0315 mm, -34.0995 mm, 88.1330 mm], z: [-0.990486, -0.132976, 0.035414], x: [0.043410, -0.057721, 0.997389])
+  frame laco_b_anelar = place(origin: [2.6029 mm, -1.6746 mm, 95.9231 mm], z: [-0.990464, -0.133279, 0.034904], x: [0.105599, -0.571669, 0.813661])
+  frame laco_cauda_mindinho = place(origin: [37.9625 mm, -33.4230 mm, 77.5165 mm], z: [-0.978137, -0.181633, 0.101280], x: [-0.074003, 0.759136, 0.646712])
+  frame laco_b_mindinho = place(origin: [41.8352 mm, 5.2385 mm, 78.9712 mm], z: [-0.978612, -0.177241, 0.104421], x: [0.164222, -0.367391, 0.915453])
+  frame laco_r_polegar = place(origin: [-23.3617 mm, -18.3698 mm, 13.4853 mm], z: [0.000000, 0.000000, 1.000000], x: [-0.893469, 0.449124, 0.000000])
+}

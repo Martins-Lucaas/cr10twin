@@ -1,0 +1,14 @@
+partdown 3
+part "Mindinho, primeiro segmento" {
+  bought
+  designation ""
+  material "Silicone rubber over aluminium frame" (density: 1700 kg/m3)
+  color "#3b3b3a"
+  // Modelado a partir das fotos e da superfície da capa usada na tese.
+  malha = import("mindinho_proximal.stl")
+  frame eixo = place(origin: [32.9171 mm, -3.9458 mm, 84.3286 mm], z: [-0.978611, -0.177246, 0.104422], x: [-0.106102, 0.000000, -0.994355])
+  frame eixo_mindinho_distal = place(origin: [36.0330 mm, -7.3220 mm, 107.8848 mm], z: [-0.978611, -0.177246, 0.104422], x: [-0.106102, 0.000000, -0.994355])
+  frame org = place(origin: [0, 0, 0], z: [0.000000, 0.000000, 1.000000], x: [1.000000, 0.000000, 0.000000])
+  frame no = place(origin: [38.7982 mm, -21.3002 mm, 94.3401 mm], z: [0.441541, -0.857730, 0.263810], x: [0.895784, 0.403393, -0.186006])
+  frame laco_a_mindinho = place(origin: [38.2414 mm, -17.9519 mm, 105.9237 mm], z: [-0.978713, -0.181844, 0.095147], x: [0.143532, -0.275104, 0.950640])
+}

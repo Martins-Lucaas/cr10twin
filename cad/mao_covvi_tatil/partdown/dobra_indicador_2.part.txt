@@ -1,0 +1,11 @@
+partdown 3
+part "Capa: prega 3 na base do indicador" {
+  bought
+  designation ""
+  material "Silicone rubber" (density: 1150 kg/m3)
+  color "#1e1f21"
+  // Modelado a partir das fotos e da superfície da capa usada na tese.
+  malha = import("dobra_indicador_2.stl")
+  frame eixo = place(origin: [-23.1018 mm, -14.7580 mm, 91.3578 mm], z: [-0.993581, -0.100299, -0.052307], x: [0.052572, 0.000000, -0.998617])
+  frame org = place(origin: [0, 0, 0], z: [0.000000, 0.000000, 1.000000], x: [1.000000, 0.000000, 0.000000])
+}

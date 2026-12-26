@@ -1,0 +1,11 @@
+partdown 3
+part "Médio, ponta rígida" {
+  bought
+  designation ""
+  material "Glass-filled nylon" (density: 1350 kg/m3)
+  color "#3b3b3a"
+  // Modelado a partir das fotos e da superfície da capa usada na tese.
+  malha = import("medio_distal.stl")
+  frame eixo = place(origin: [-3.1502 mm, -16.7384 mm, 128.3548 mm], z: [-0.991069, -0.133353, -0.000000], x: [0.000000, 0.000000, -1.000000])
+  frame org = place(origin: [0, 0, 0], z: [0.000000, 0.000000, 1.000000], x: [1.000000, 0.000000, 0.000000])
+}

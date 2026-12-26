@@ -1,0 +1,10 @@
+partdown 3
+part "PCBs flexíveis: condutores em mindinho distal" {
+  bought
+  designation ""
+  material "Copper" (density: 8960 kg/m3)
+  color "#e6b450"
+  // Malha gerada dos arquivos da placa e da rota das fitas do projeto.
+  malha = import("cobre_mindinho_distal.stl")
+  frame org = place(origin: [0, 0, 0], z: [0.000000, 0.000000, 1.000000], x: [1.000000, 0.000000, 0.000000])
+}

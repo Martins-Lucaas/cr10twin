@@ -1,0 +1,26 @@
+partdown 3
+part "PCB flexível, trecho que dobra" {
+  bought
+  designation ""
+  material "Polyimide" (density: 1420 kg/m3)
+  color "#b8781c"
+  // rough: a PCB flexível real é uma folha contínua; aqui cada dobra é uma corrente de 12 trechos curvos.
+  param largura = 3.1 mm in 1..10 mm "Largura"
+  param corda = 4 mm in 0.5..12 mm "Comprimento do trecho"
+  param flecha = 0.8 mm in -8..8 mm "Curvatura do trecho"
+  param desvio = 0 mm in -2..2 mm "Desvio lateral"
+  param trilhas: count = 10 in 1..20 "Trilhas de cobre"
+  let passo = (largura - 0.5 mm) / (trilhas - 1)
+  sketch linha on xy(-largura / 2) { eixo = stroke([0, 0], arc([corda, 0], through: [corda / 2, flecha]), width: 0.11 mm) }
+  fita = extrude(linha, largura)
+  // Condutores de cobre, visíveis sob a coverlay.
+  sketch cobre on xy(0.25 mm - passo / 4 - largura / 2) { fio = stroke([0, 0], arc([corda, 0], through: [corda / 2, flecha]), width: 0.14 mm) }
+  trilha = extrude(cobre, passo / 2)
+  mais = repeat(trilha, count: trilhas, by: [0, 0, passo])
+  color trilha.side(left[0]) "#e6b450"
+  color trilha.side(right[0]) "#e6b450"
+  color mais.side(left[0]) "#e6b450"
+  color mais.side(right[0]) "#e6b450"
+  frame inicio = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  frame fim = place(origin: [corda, 0, desvio], z: [0, 0, 1], x: [1, 0, 0])
+}
