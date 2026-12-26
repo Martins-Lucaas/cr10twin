@@ -1,0 +1,11 @@
+partdown 3
+part "Capa: prega 4 na base do mindinho" {
+  bought
+  designation ""
+  material "Silicone rubber" (density: 1150 kg/m3)
+  color "#1e1f21"
+  // Modelado a partir das fotos e da superfície da capa usada na tese.
+  malha = import("dobra_mindinho_3.stl")
+  frame eixo = place(origin: [32.9171 mm, -3.9458 mm, 84.3286 mm], z: [-0.978611, -0.177246, 0.104422], x: [-0.106102, 0.000000, -0.994355])
+  frame org = place(origin: [0, 0, 0], z: [0.000000, 0.000000, 1.000000], x: [1.000000, 0.000000, 0.000000])
+}

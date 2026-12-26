@@ -1,0 +1,8662 @@
+{
+ "title": "Try it",
+ "about": "A mão segura uma lata, os sensores sentem e a central recebe. O contato é simulado; os pulsos nas fitas são ilustração.",
+ "show": "world",
+ "format": "4.159",
+ "physics": 8,
+ "result": "simulated",
+ "place": "lab",
+ "scaleProp": false,
+ "design": {
+  "at": [
+   0,
+   0,
+   "80 mm"
+  ],
+  "turn": [
+   0,
+   "90 deg",
+   0
+  ],
+  "fixed": true,
+  "hollow": [
+   "polegar_proximal"
+  ],
+  "standIns": {
+   "polegar_base": [],
+   "membrana_0": [],
+   "membrana_1": [],
+   "membrana_2": [],
+   "membrana_3": [],
+   "membrana_4": [],
+   "membrana_5": [],
+   "prega_0": [],
+   "prega_1": [],
+   "prega_2": [],
+   "prega_3": [],
+   "anel_polegar_0": [],
+   "anel_polegar_1": [],
+   "anel_polegar_2": [],
+   "anel_polegar_3": [],
+   "anel_indicador_0": [],
+   "anel_indicador_1": [],
+   "anel_indicador_2": [],
+   "anel_indicador_3": [],
+   "dobra_indicador_0": [],
+   "dobra_indicador_1": [],
+   "dobra_indicador_2": [],
+   "dobra_indicador_3": [],
+   "anel_medio_0": [],
+   "anel_medio_1": [],
+   "anel_medio_2": [],
+   "anel_medio_3": [],
+   "dobra_medio_0": [],
+   "dobra_medio_1": [],
+   "dobra_medio_2": [],
+   "dobra_medio_3": [],
+   "anel_anelar_0": [],
+   "anel_anelar_1": [],
+   "anel_anelar_2": [],
+   "anel_anelar_3": [],
+   "dobra_anelar_0": [],
+   "dobra_anelar_1": [],
+   "dobra_anelar_2": [],
+   "dobra_anelar_3": [],
+   "anel_mindinho_0": [],
+   "anel_mindinho_1": [],
+   "anel_mindinho_2": [],
+   "anel_mindinho_3": [],
+   "dobra_mindinho_0": [],
+   "dobra_mindinho_1": [],
+   "dobra_mindinho_2": [],
+   "dobra_mindinho_3": [],
+   "chapa": [],
+   "tela": [],
+   "tela_icones": [],
+   "botao": [],
+   "parafusos": [],
+   "malha": [],
+   "colar": [],
+   "acoplamento": [],
+   "esferas": [],
+   "bossa_lateral": [],
+   "botao_lateral": [],
+   "junta_polegar": [],
+   "junta_indicador": [],
+   "junta_medio": [],
+   "junta_anelar": [],
+   "junta_mindinho": [],
+   "central_placa": [],
+   "central_pretos": [],
+   "central_chips": [],
+   "central_metal": [],
+   "central_ouro": [],
+   "central_travas": [],
+   "central_conectores": [],
+   "central_letras": [],
+   "central_capa_bat": [],
+   "led_d3": [],
+   "led_d4": [],
+   "led_d5": [],
+   "led_d6": [],
+   "central_ilhas": [],
+   "central_serigrafia": [],
+   "central_trilhas": [],
+   "eletrodos_a_indicador": [],
+   "eletrodos_b_indicador": [],
+   "eletrodos_a_medio": [],
+   "eletrodos_b_medio": [],
+   "eletrodos_a_anelar": [],
+   "eletrodos_b_anelar": [],
+   "eletrodos_a_mindinho": [],
+   "eletrodos_b_mindinho": [],
+   "eletrodos_a_polegar": [],
+   "eletrodos_b_polegar": [],
+   "reforcos": [],
+   "espuma_indicador": [],
+   "espuma_medio": [],
+   "espuma_anelar": [],
+   "espuma_mindinho": [],
+   "espuma_polegar": [],
+   "espumas_central": [],
+   "fita_indicador_distal": [],
+   "fita_indicador_proximal": [],
+   "fita_indicador_palma": [],
+   "fita_medio_distal": [],
+   "fita_medio_proximal": [],
+   "fita_medio_palma": [],
+   "fita_anelar_distal": [],
+   "fita_anelar_proximal": [],
+   "fita_anelar_palma": [],
+   "fita_mindinho_distal": [],
+   "fita_mindinho_proximal": [],
+   "fita_mindinho_palma": [],
+   "fita_polegar_distal": [],
+   "fita_polegar_raiz": [],
+   "fita_polegar_palma": [],
+   "fita_polegar_proximal": [],
+   "cobre_indicador_distal": [],
+   "cobre_indicador_proximal": [],
+   "cobre_base": [],
+   "cobre_medio_distal": [],
+   "cobre_medio_proximal": [],
+   "cobre_anelar_distal": [],
+   "cobre_anelar_proximal": [],
+   "cobre_mindinho_distal": [],
+   "cobre_mindinho_proximal": [],
+   "cobre_polegar_distal": [],
+   "cobre_polegar_base": [],
+   "cobre_polegar_proximal": [],
+   "no_flex": [],
+   "no_cobre": [],
+   "no_cobre_polegar": [],
+   "no_ilhas": [],
+   "no_serigrafia": [],
+   "no_chips": [],
+   "no_metal": [],
+   "no_letras": [],
+   "laco_a_indicador_0": [],
+   "laco_a_indicador_1": [],
+   "laco_a_indicador_2": [],
+   "laco_a_indicador_3": [],
+   "laco_a_indicador_4": [],
+   "laco_a_indicador_5": [],
+   "laco_a_indicador_6": [],
+   "laco_a_indicador_7": [],
+   "laco_a_indicador_8": [],
+   "laco_a_indicador_9": [],
+   "laco_a_indicador_10": [],
+   "laco_a_indicador_11": [],
+   "laco_cauda_indicador_0": [],
+   "laco_cauda_indicador_1": [],
+   "laco_cauda_indicador_2": [],
+   "laco_cauda_indicador_3": [],
+   "laco_cauda_indicador_4": [],
+   "laco_cauda_indicador_5": [],
+   "laco_cauda_indicador_6": [],
+   "laco_cauda_indicador_7": [],
+   "laco_cauda_indicador_8": [],
+   "laco_cauda_indicador_9": [],
+   "laco_cauda_indicador_10": [],
+   "laco_cauda_indicador_11": [],
+   "laco_b_indicador_0": [],
+   "laco_b_indicador_1": [],
+   "laco_b_indicador_2": [],
+   "laco_b_indicador_3": [],
+   "laco_b_indicador_4": [],
+   "laco_b_indicador_5": [],
+   "laco_b_indicador_6": [],
+   "laco_b_indicador_7": [],
+   "laco_b_indicador_8": [],
+   "laco_b_indicador_9": [],
+   "laco_b_indicador_10": [],
+   "laco_b_indicador_11": [],
+   "laco_a_medio_0": [],
+   "laco_a_medio_1": [],
+   "laco_a_medio_2": [],
+   "laco_a_medio_3": [],
+   "laco_a_medio_4": [],
+   "laco_a_medio_5": [],
+   "laco_a_medio_6": [],
+   "laco_a_medio_7": [],
+   "laco_a_medio_8": [],
+   "laco_a_medio_9": [],
+   "laco_a_medio_10": [],
+   "laco_a_medio_11": [],
+   "laco_cauda_medio_0": [],
+   "laco_cauda_medio_1": [],
+   "laco_cauda_medio_2": [],
+   "laco_cauda_medio_3": [],
+   "laco_cauda_medio_4": [],
+   "laco_cauda_medio_5": [],
+   "laco_cauda_medio_6": [],
+   "laco_cauda_medio_7": [],
+   "laco_cauda_medio_8": [],
+   "laco_cauda_medio_9": [],
+   "laco_cauda_medio_10": [],
+   "laco_cauda_medio_11": [],
+   "laco_b_medio_0": [],
+   "laco_b_medio_1": [],
+   "laco_b_medio_2": [],
+   "laco_b_medio_3": [],
+   "laco_b_medio_4": [],
+   "laco_b_medio_5": [],
+   "laco_b_medio_6": [],
+   "laco_b_medio_7": [],
+   "laco_b_medio_8": [],
+   "laco_b_medio_9": [],
+   "laco_b_medio_10": [],
+   "laco_b_medio_11": [],
+   "laco_a_anelar_0": [],
+   "laco_a_anelar_1": [],
+   "laco_a_anelar_2": [],
+   "laco_a_anelar_3": [],
+   "laco_a_anelar_4": [],
+   "laco_a_anelar_5": [],
+   "laco_a_anelar_6": [],
+   "laco_a_anelar_7": [],
+   "laco_a_anelar_8": [],
+   "laco_a_anelar_9": [],
+   "laco_a_anelar_10": [],
+   "laco_a_anelar_11": [],
+   "laco_cauda_anelar_0": [],
+   "laco_cauda_anelar_1": [],
+   "laco_cauda_anelar_2": [],
+   "laco_cauda_anelar_3": [],
+   "laco_cauda_anelar_4": [],
+   "laco_cauda_anelar_5": [],
+   "laco_cauda_anelar_6": [],
+   "laco_cauda_anelar_7": [],
+   "laco_cauda_anelar_8": [],
+   "laco_cauda_anelar_9": [],
+   "laco_cauda_anelar_10": [],
+   "laco_cauda_anelar_11": [],
+   "laco_b_anelar_0": [],
+   "laco_b_anelar_1": [],
+   "laco_b_anelar_2": [],
+   "laco_b_anelar_3": [],
+   "laco_b_anelar_4": [],
+   "laco_b_anelar_5": [],
+   "laco_b_anelar_6": [],
+   "laco_b_anelar_7": [],
+   "laco_b_anelar_8": [],
+   "laco_b_anelar_9": [],
+   "laco_b_anelar_10": [],
+   "laco_b_anelar_11": [],
+   "laco_a_mindinho_0": [],
+   "laco_a_mindinho_1": [],
+   "laco_a_mindinho_2": [],
+   "laco_a_mindinho_3": [],
+   "laco_a_mindinho_4": [],
+   "laco_a_mindinho_5": [],
+   "laco_a_mindinho_6": [],
+   "laco_a_mindinho_7": [],
+   "laco_a_mindinho_8": [],
+   "laco_a_mindinho_9": [],
+   "laco_a_mindinho_10": [],
+   "laco_a_mindinho_11": [],
+   "laco_cauda_mindinho_0": [],
+   "laco_cauda_mindinho_1": [],
+   "laco_cauda_mindinho_2": [],
+   "laco_cauda_mindinho_3": [],
+   "laco_cauda_mindinho_4": [],
+   "laco_cauda_mindinho_5": [],
+   "laco_cauda_mindinho_6": [],
+   "laco_cauda_mindinho_7": [],
+   "laco_cauda_mindinho_8": [],
+   "laco_cauda_mindinho_9": [],
+   "laco_cauda_mindinho_10": [],
+   "laco_cauda_mindinho_11": [],
+   "laco_b_mindinho_0": [],
+   "laco_b_mindinho_1": [],
+   "laco_b_mindinho_2": [],
+   "laco_b_mindinho_3": [],
+   "laco_b_mindinho_4": [],
+   "laco_b_mindinho_5": [],
+   "laco_b_mindinho_6": [],
+   "laco_b_mindinho_7": [],
+   "laco_b_mindinho_8": [],
+   "laco_b_mindinho_9": [],
+   "laco_b_mindinho_10": [],
+   "laco_b_mindinho_11": [],
+   "laco_a_polegar_0": [],
+   "laco_a_polegar_1": [],
+   "laco_a_polegar_2": [],
+   "laco_a_polegar_3": [],
+   "laco_a_polegar_4": [],
+   "laco_a_polegar_5": [],
+   "laco_a_polegar_6": [],
+   "laco_a_polegar_7": [],
+   "laco_a_polegar_8": [],
+   "laco_a_polegar_9": [],
+   "laco_a_polegar_10": [],
+   "laco_a_polegar_11": [],
+   "laco_cauda_polegar_0": [],
+   "laco_cauda_polegar_1": [],
+   "laco_cauda_polegar_2": [],
+   "laco_cauda_polegar_3": [],
+   "laco_cauda_polegar_4": [],
+   "laco_cauda_polegar_5": [],
+   "laco_cauda_polegar_6": [],
+   "laco_cauda_polegar_7": [],
+   "laco_cauda_polegar_8": [],
+   "laco_cauda_polegar_9": [],
+   "laco_cauda_polegar_10": [],
+   "laco_cauda_polegar_11": [],
+   "laco_b_polegar_0": [],
+   "laco_b_polegar_1": [],
+   "laco_b_polegar_2": [],
+   "laco_b_polegar_3": [],
+   "laco_b_polegar_4": [],
+   "laco_b_polegar_5": [],
+   "laco_b_polegar_6": [],
+   "laco_b_polegar_7": [],
+   "laco_b_polegar_8": [],
+   "laco_b_polegar_9": [],
+   "laco_b_polegar_10": [],
+   "laco_b_polegar_11": [],
+   "laco_r_polegar_0": [],
+   "laco_r_polegar_1": [],
+   "laco_r_polegar_2": [],
+   "laco_r_polegar_3": [],
+   "laco_r_polegar_4": [],
+   "laco_r_polegar_5": [],
+   "laco_r_polegar_6": [],
+   "laco_r_polegar_7": [],
+   "laco_r_polegar_8": [],
+   "laco_r_polegar_9": [],
+   "laco_r_polegar_10": [],
+   "laco_r_polegar_11": [],
+   "base": [
+    {
+     "box": [
+      "9 mm",
+      "19.7 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-33.5 mm",
+      "12.3 mm",
+      "10.1 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "20.1 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-33.5 mm",
+      "12.6 mm",
+      "20.1 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "25.2 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-33.5 mm",
+      "10.3 mm",
+      "30.2 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "31.5 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-33.5 mm",
+      "9.9 mm",
+      "40.3 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "26.5 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-33.5 mm",
+      "6.6 mm",
+      "50.5 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "19.6 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-33.5 mm",
+      "-12.7 mm",
+      "60.5 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "18.4 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-33.5 mm",
+      "-13.9 mm",
+      "70.7 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "23.2 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-33.5 mm",
+      "-16.4 mm",
+      "80.8 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "41.6 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-24.5 mm",
+      "2.2 mm",
+      "10.1 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "46.1 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-24.5 mm",
+      "1.6 mm",
+      "20.1 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "49.1 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-24.5 mm",
+      "0.8 mm",
+      "30.2 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "51.5 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-24.5 mm",
+      "0.4 mm",
+      "40.3 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "50.5 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-24.5 mm",
+      "-1.9 mm",
+      "50.5 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "33.7 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-24.5 mm",
+      "-11.7 mm",
+      "60.5 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "29.4 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-24.5 mm",
+      "-15.2 mm",
+      "70.7 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "34.1 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-24.5 mm",
+      "-17.1 mm",
+      "80.8 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "24.8 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-24.5 mm",
+      "-16.7 mm",
+      "90.8 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "18.2 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-24.5 mm",
+      "-18.1 mm",
+      "101 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "46.9 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-15.5 mm",
+      "-0.7 mm",
+      "10.1 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "47.2 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-15.5 mm",
+      "-0.7 mm",
+      "20.1 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "48.9 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-15.5 mm",
+      "-1.2 mm",
+      "30.2 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "51.1 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-15.5 mm",
+      "-1.3 mm",
+      "40.3 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "48.2 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-15.5 mm",
+      "-4.9 mm",
+      "50.5 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "35.7 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-15.5 mm",
+      "-12.2 mm",
+      "60.5 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "30.8 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-15.5 mm",
+      "-14.4 mm",
+      "70.7 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "34.9 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-15.5 mm",
+      "-16.1 mm",
+      "80.8 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "29.2 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-15.5 mm",
+      "-13.6 mm",
+      "90.8 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "17.8 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-15.5 mm",
+      "-17.1 mm",
+      "101 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "56.6 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-6.5 mm",
+      "1 mm",
+      "10.1 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "52.9 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-6.5 mm",
+      "1.4 mm",
+      "20.1 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "47.2 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-6.5 mm",
+      "-2.4 mm",
+      "30.2 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "43.6 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-6.5 mm",
+      "-5.4 mm",
+      "40.3 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "38.1 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-6.5 mm",
+      "-10.1 mm",
+      "50.5 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "34.5 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-6.5 mm",
+      "-13.1 mm",
+      "60.5 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "31.4 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-6.5 mm",
+      "-14.5 mm",
+      "70.7 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "36.1 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-6.5 mm",
+      "-15.8 mm",
+      "80.8 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "33.3 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-6.5 mm",
+      "-15.2 mm",
+      "90.8 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "23.5 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "-6.5 mm",
+      "-17.9 mm",
+      "101 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "58.6 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "2.5 mm",
+      "1 mm",
+      "10.1 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "51 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "2.5 mm",
+      "1.1 mm",
+      "20.1 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "44.2 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "2.5 mm",
+      "-2.9 mm",
+      "30.2 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "37 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "2.5 mm",
+      "-7.7 mm",
+      "40.3 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "34.2 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "2.5 mm",
+      "-10.6 mm",
+      "50.5 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "32.7 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "2.5 mm",
+      "-12.5 mm",
+      "60.5 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "31.3 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "2.5 mm",
+      "-14 mm",
+      "70.7 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "36.8 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "2.5 mm",
+      "-15.4 mm",
+      "80.8 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "32.6 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "2.5 mm",
+      "-14.6 mm",
+      "90.8 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "23.3 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "2.5 mm",
+      "-17.2 mm",
+      "101 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "57.1 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "11.5 mm",
+      "0.9 mm",
+      "10.1 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "48.4 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "11.5 mm",
+      "0.6 mm",
+      "20.1 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "38.1 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "11.5 mm",
+      "-4.6 mm",
+      "30.2 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "33.2 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "11.5 mm",
+      "-7.7 mm",
+      "40.3 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "32.6 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "11.5 mm",
+      "-9.2 mm",
+      "50.5 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "31.1 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "11.5 mm",
+      "-11.1 mm",
+      "60.5 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "30.7 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "11.5 mm",
+      "-12.5 mm",
+      "70.7 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "34.7 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "11.5 mm",
+      "-13.5 mm",
+      "80.8 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "29.6 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "11.5 mm",
+      "-12.6 mm",
+      "90.8 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "20.3 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "11.5 mm",
+      "-15.2 mm",
+      "101 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "51.2 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "20.5 mm",
+      "1 mm",
+      "10.1 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "43.2 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "20.5 mm",
+      "-0.6 mm",
+      "20.1 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "35.2 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "20.5 mm",
+      "-5.2 mm",
+      "30.2 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "34.5 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "20.5 mm",
+      "-6.4 mm",
+      "40.3 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "34.9 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "20.5 mm",
+      "-7.2 mm",
+      "50.5 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "33.8 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "20.5 mm",
+      "-9 mm",
+      "60.5 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "32.5 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "20.5 mm",
+      "-10.9 mm",
+      "70.7 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "35.9 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "20.5 mm",
+      "-12.9 mm",
+      "80.8 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "28.5 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "20.5 mm",
+      "-12.1 mm",
+      "90.8 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "19.7 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "20.5 mm",
+      "-14.5 mm",
+      "101 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "39.6 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "29.5 mm",
+      "0.8 mm",
+      "10.1 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "33.4 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "29.5 mm",
+      "-2.6 mm",
+      "20.1 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "32.7 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "29.5 mm",
+      "-4.2 mm",
+      "30.2 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "33.6 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "29.5 mm",
+      "-4.7 mm",
+      "40.3 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "34.3 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "29.5 mm",
+      "-5.5 mm",
+      "50.5 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "33.5 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "29.5 mm",
+      "-6.9 mm",
+      "60.5 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "33.4 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "29.5 mm",
+      "-9.2 mm",
+      "70.7 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "29.3 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "29.5 mm",
+      "-8.1 mm",
+      "80.8 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "25.3 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "29.5 mm",
+      "-11.8 mm",
+      "90.8 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "19.8 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "38.5 mm",
+      "-3 mm",
+      "20.1 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "22.6 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "38.5 mm",
+      "-3.5 mm",
+      "30.2 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "24.2 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "38.5 mm",
+      "-4.3 mm",
+      "40.3 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "26.2 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "38.5 mm",
+      "-5.1 mm",
+      "50.5 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "27.2 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "38.5 mm",
+      "-6.4 mm",
+      "60.5 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "29.9 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "38.5 mm",
+      "-9.1 mm",
+      "70.7 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "22 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "38.5 mm",
+      "-7 mm",
+      "80.8 mm"
+     ]
+    },
+    {
+     "box": [
+      "9 mm",
+      "17.8 mm",
+      "10.1 mm"
+     ],
+     "at": [
+      "38.5 mm",
+      "-8.1 mm",
+      "90.8 mm"
+     ]
+    }
+   ]
+  },
+  "flexible": [
+   "cobre_anelar_distal",
+   "cobre_anelar_proximal",
+   "cobre_base",
+   "cobre_indicador_distal",
+   "cobre_indicador_proximal",
+   "cobre_medio_distal",
+   "cobre_medio_proximal",
+   "cobre_mindinho_distal",
+   "cobre_mindinho_proximal",
+   "cobre_polegar_base",
+   "cobre_polegar_distal",
+   "cobre_polegar_proximal",
+   "eletrodos_a_anelar",
+   "eletrodos_a_indicador",
+   "eletrodos_a_medio",
+   "eletrodos_a_mindinho",
+   "eletrodos_a_polegar",
+   "eletrodos_b_anelar",
+   "eletrodos_b_indicador",
+   "eletrodos_b_medio",
+   "eletrodos_b_mindinho",
+   "eletrodos_b_polegar",
+   "fita_anelar_distal",
+   "fita_anelar_palma",
+   "fita_anelar_proximal",
+   "fita_indicador_distal",
+   "fita_indicador_palma",
+   "fita_indicador_proximal",
+   "fita_medio_distal",
+   "fita_medio_palma",
+   "fita_medio_proximal",
+   "fita_mindinho_distal",
+   "fita_mindinho_palma",
+   "fita_mindinho_proximal",
+   "fita_polegar_distal",
+   "fita_polegar_palma",
+   "fita_polegar_proximal",
+   "fita_polegar_raiz",
+   "sensor_a_anelar",
+   "sensor_a_indicador",
+   "sensor_a_medio",
+   "sensor_a_mindinho",
+   "sensor_a_polegar",
+   "sensor_b_anelar",
+   "sensor_b_indicador",
+   "sensor_b_medio",
+   "sensor_b_mindinho",
+   "sensor_b_polegar"
+  ]
+ },
+ "joints": {
+  "flexao_polegar": {
+   "friction": "0.004 N·m",
+   "sound": "motor"
+  },
+  "flexao_indicador": {
+   "friction": "0.004 N·m",
+   "sound": "motor"
+  },
+  "flexao_medio": {
+   "friction": "0.004 N·m",
+   "sound": "motor"
+  },
+  "flexao_anelar": {
+   "friction": "0.004 N·m",
+   "sound": "motor"
+  },
+  "flexao_mindinho": {
+   "friction": "0.004 N·m",
+   "sound": "motor"
+  },
+  "oposicao_polegar": {
+   "friction": "0.004 N·m",
+   "sound": "motor"
+  }
+ },
+ "props": {
+  "lata": {
+   "model": "can",
+   "size": [
+    "53 mm",
+    "53 mm",
+    "134 mm"
+   ],
+   "mass": "270 g",
+   "at": [
+    "250 mm",
+    "50 mm",
+    0
+   ]
+  },
+  "suporte": {
+   "fixed": true,
+   "material": "Aluminum",
+   "shapes": [
+    {
+     "tube": [
+      [
+       "-19 mm",
+       "1 mm",
+       "80 mm"
+      ],
+      [
+       "-60 mm",
+       "1 mm",
+       "80 mm"
+      ],
+      [
+       "-150 mm",
+       "1 mm",
+       "80 mm"
+      ]
+     ],
+     "d": [
+      "42 mm",
+      "56 mm",
+      "74 mm"
+     ],
+     "color": "#1c1e21",
+     "finish": "gloss"
+    },
+    {
+     "cylinder": [
+      "24 mm",
+      "50 mm"
+     ],
+     "at": [
+      "-105 mm",
+      "1 mm",
+      "31 mm"
+     ],
+     "color": "#c4c8cc",
+     "finish": "metal"
+    },
+    {
+     "box": [
+      "120 mm",
+      "110 mm",
+      "10 mm"
+     ],
+     "round": "3 mm",
+     "at": [
+      "-105 mm",
+      "1 mm",
+      "5 mm"
+     ],
+     "color": "#c4c8cc",
+     "finish": "metal"
+    }
+   ]
+  },
+  "monitor": {
+   "fixed": true,
+   "material": "ABS",
+   "at": [
+    "105 mm",
+    "190 mm",
+    "158 mm"
+   ],
+   "turn": [
+    "78 deg",
+    0,
+    0
+   ],
+   "shapes": [
+    {
+     "box": [
+      "210 mm",
+      "132 mm",
+      "9 mm"
+     ],
+     "round": "3 mm",
+     "color": "#101216"
+    },
+    {
+     "box": [
+      "202 mm",
+      "124 mm",
+      "0.6 mm"
+     ],
+     "at": [
+      0,
+      0,
+      "4.6 mm"
+     ],
+     "color": "#1b2027"
+    },
+    {
+     "box": [
+      "60 mm",
+      "9 mm",
+      "0.4 mm"
+     ],
+     "at": [
+      "-66 mm",
+      "52 mm",
+      "5 mm"
+     ],
+     "color": "#1b2027",
+     "text": "Pressão",
+     "ink": "#e8edf2"
+    },
+    {
+     "box": [
+      "26 mm",
+      "8 mm",
+      "0.4 mm"
+     ],
+     "at": [
+      "-84 mm",
+      "24 mm",
+      "5 mm"
+     ],
+     "color": "#1b2027",
+     "text": "Ponta",
+     "ink": "#b9c3cd"
+    },
+    {
+     "box": [
+      "26 mm",
+      "8 mm",
+      "0.4 mm"
+     ],
+     "at": [
+      "-84 mm",
+      "-10 mm",
+      "5 mm"
+     ],
+     "color": "#1b2027",
+     "text": "Palma",
+     "ink": "#b9c3cd"
+    },
+    {
+     "box": [
+      "30 mm",
+      "7 mm",
+      "0.4 mm"
+     ],
+     "at": [
+      "-50 mm",
+      "-32.5 mm",
+      "5 mm"
+     ],
+     "color": "#1b2027",
+     "text": "Polegar",
+     "ink": "#338ced"
+    },
+    {
+     "box": [
+      "30 mm",
+      "7 mm",
+      "0.4 mm"
+     ],
+     "at": [
+      "-17 mm",
+      "-32.5 mm",
+      "5 mm"
+     ],
+     "color": "#1b2027",
+     "text": "Indicador",
+     "ink": "#e76624"
+    },
+    {
+     "box": [
+      "30 mm",
+      "7 mm",
+      "0.4 mm"
+     ],
+     "at": [
+      "16 mm",
+      "-32.5 mm",
+      "5 mm"
+     ],
+     "color": "#1b2027",
+     "text": "Médio",
+     "ink": "#00a888"
+    },
+    {
+     "box": [
+      "30 mm",
+      "7 mm",
+      "0.4 mm"
+     ],
+     "at": [
+      "49 mm",
+      "-32.5 mm",
+      "5 mm"
+     ],
+     "color": "#1b2027",
+     "text": "Anelar",
+     "ink": "#d28e05"
+    },
+    {
+     "box": [
+      "30 mm",
+      "7 mm",
+      "0.4 mm"
+     ],
+     "at": [
+      "82 mm",
+      "-32.5 mm",
+      "5 mm"
+     ],
+     "color": "#1b2027",
+     "text": "Mindinho",
+     "ink": "#e24d8b"
+    }
+   ]
+  },
+  "pe": {
+   "fixed": true,
+   "material": "ABS",
+   "shapes": [
+    {
+     "cylinder": [
+      "16 mm",
+      "100 mm"
+     ],
+     "at": [
+      "105 mm",
+      "204 mm",
+      "54 mm"
+     ],
+     "color": "#23262b"
+    },
+    {
+     "box": [
+      "120 mm",
+      "80 mm",
+      "6 mm"
+     ],
+     "round": "2 mm",
+     "at": [
+      "105 mm",
+      "204 mm",
+      "3 mm"
+     ],
+     "color": "#23262b"
+    }
+   ]
+  },
+  "cabo": {
+   "material": "PVC",
+   "fixed": true,
+   "shapes": [
+    {
+     "tube": [
+      [
+       "25.8 mm",
+       "-31.5 mm",
+       "57.5 mm"
+      ],
+      [
+       "5.8 mm",
+       "-34.5 mm",
+       "51.5 mm"
+      ],
+      [
+       "-28 mm",
+       "-62 mm",
+       "40 mm"
+      ],
+      [
+       "-20 mm",
+       "-84 mm",
+       "12 mm"
+      ],
+      [
+       "20 mm",
+       "-92 mm",
+       "3 mm"
+      ],
+      [
+       "100 mm",
+       "-88 mm",
+       "2.6 mm"
+      ],
+      [
+       "175 mm",
+       "-62 mm",
+       "2.6 mm"
+      ],
+      [
+       "205 mm",
+       "40 mm",
+       "2.6 mm"
+      ],
+      [
+       "185 mm",
+       "140 mm",
+       "2.6 mm"
+      ],
+      [
+       "150 mm",
+       "186 mm",
+       "8 mm"
+      ]
+     ],
+     "d": "3.6 mm",
+     "color": "#3a3d42",
+     "ghost": true
+    },
+    {
+     "box": [
+      "22 mm",
+      "6 mm",
+      "11 mm"
+     ],
+     "round": "2 mm",
+     "at": [
+      "30.8 mm",
+      "-31.5 mm",
+      "57.5 mm"
+     ],
+     "color": "#2b2d31",
+     "ghost": true
+    }
+   ]
+  },
+  "qa_polegar": {
+   "on": "monitor",
+   "at": [
+    "-50 mm",
+    "24 mm",
+    "5.2 mm"
+   ],
+   "material": "glass",
+   "shapes": [
+    {
+     "box": [
+      "28 mm",
+      "28 mm",
+      "0.8 mm"
+     ],
+     "color": "#241416"
+    }
+   ]
+  },
+  "qa_indicador": {
+   "on": "monitor",
+   "at": [
+    "-17 mm",
+    "24 mm",
+    "5.2 mm"
+   ],
+   "material": "glass",
+   "shapes": [
+    {
+     "box": [
+      "28 mm",
+      "28 mm",
+      "0.8 mm"
+     ],
+     "color": "#241416"
+    }
+   ]
+  },
+  "qa_medio": {
+   "on": "monitor",
+   "at": [
+    "16 mm",
+    "24 mm",
+    "5.2 mm"
+   ],
+   "material": "glass",
+   "shapes": [
+    {
+     "box": [
+      "28 mm",
+      "28 mm",
+      "0.8 mm"
+     ],
+     "color": "#241416"
+    }
+   ]
+  },
+  "qa_anelar": {
+   "on": "monitor",
+   "at": [
+    "49 mm",
+    "24 mm",
+    "5.2 mm"
+   ],
+   "material": "glass",
+   "shapes": [
+    {
+     "box": [
+      "28 mm",
+      "28 mm",
+      "0.8 mm"
+     ],
+     "color": "#241416"
+    }
+   ]
+  },
+  "qa_mindinho": {
+   "on": "monitor",
+   "at": [
+    "82 mm",
+    "24 mm",
+    "5.2 mm"
+   ],
+   "material": "glass",
+   "shapes": [
+    {
+     "box": [
+      "28 mm",
+      "28 mm",
+      "0.8 mm"
+     ],
+     "color": "#241416"
+    }
+   ]
+  },
+  "qb_polegar": {
+   "on": "monitor",
+   "at": [
+    "-50 mm",
+    "-10 mm",
+    "5.2 mm"
+   ],
+   "material": "glass",
+   "shapes": [
+    {
+     "box": [
+      "28 mm",
+      "28 mm",
+      "0.8 mm"
+     ],
+     "color": "#241416"
+    }
+   ]
+  },
+  "qb_indicador": {
+   "on": "monitor",
+   "at": [
+    "-17 mm",
+    "-10 mm",
+    "5.2 mm"
+   ],
+   "material": "glass",
+   "shapes": [
+    {
+     "box": [
+      "28 mm",
+      "28 mm",
+      "0.8 mm"
+     ],
+     "color": "#241416"
+    }
+   ]
+  },
+  "qb_medio": {
+   "on": "monitor",
+   "at": [
+    "16 mm",
+    "-10 mm",
+    "5.2 mm"
+   ],
+   "material": "glass",
+   "shapes": [
+    {
+     "box": [
+      "28 mm",
+      "28 mm",
+      "0.8 mm"
+     ],
+     "color": "#241416"
+    }
+   ]
+  },
+  "qb_anelar": {
+   "on": "monitor",
+   "at": [
+    "49 mm",
+    "-10 mm",
+    "5.2 mm"
+   ],
+   "material": "glass",
+   "shapes": [
+    {
+     "box": [
+      "28 mm",
+      "28 mm",
+      "0.8 mm"
+     ],
+     "color": "#241416"
+    }
+   ]
+  },
+  "qb_mindinho": {
+   "on": "monitor",
+   "at": [
+    "82 mm",
+    "-10 mm",
+    "5.2 mm"
+   ],
+   "material": "glass",
+   "shapes": [
+    {
+     "box": [
+      "28 mm",
+      "28 mm",
+      "0.8 mm"
+     ],
+     "color": "#241416"
+    }
+   ]
+  },
+  "dados_polegar": {
+   "opacity": 0,
+   "fixed": true,
+   "shapes": [
+    {
+     "tube": [
+      [
+       "21.8 mm",
+       "-23.9 mm",
+       "103.4 mm"
+      ],
+      [
+       "29.6 mm",
+       "-24.6 mm",
+       "105 mm"
+      ],
+      [
+       "37.4 mm",
+       "-25.1 mm",
+       "106.6 mm"
+      ],
+      [
+       "45.2 mm",
+       "-25.7 mm",
+       "108.3 mm"
+      ],
+      [
+       "53.1 mm",
+       "-26 mm",
+       "109.5 mm"
+      ],
+      [
+       "61.1 mm",
+       "-25.7 mm",
+       "109.9 mm"
+      ],
+      [
+       "68.4 mm",
+       "-27.5 mm",
+       "109.6 mm"
+      ],
+      [
+       "69 mm",
+       "-32.7 mm",
+       "103.9 mm"
+      ],
+      [
+       "68.4 mm",
+       "-38 mm",
+       "97.9 mm"
+      ]
+     ],
+     "d": "2.2 mm",
+     "flow": "70 mm/s",
+     "finish": "glow",
+     "color": "#338ced",
+     "ghost": true,
+     "grain": "3 mm"
+    }
+   ]
+  },
+  "dados_indicador": {
+   "opacity": 0,
+   "fixed": true,
+   "shapes": [
+    {
+     "tube": [
+      [
+       "77.1 mm",
+       "-38.6 mm",
+       "98 mm"
+      ],
+      [
+       "77.5 mm",
+       "-38.9 mm",
+       "94.7 mm"
+      ],
+      [
+       "79.5 mm",
+       "-39.1 mm",
+       "91.9 mm"
+      ],
+      [
+       "81.7 mm",
+       "-39.7 mm",
+       "89.3 mm"
+      ],
+      [
+       "83 mm",
+       "-40.4 mm",
+       "86.3 mm"
+      ],
+      [
+       "82.4 mm",
+       "-40 mm",
+       "83 mm"
+      ],
+      [
+       "80 mm",
+       "-38.3 mm",
+       "81.5 mm"
+      ],
+      [
+       "76.7 mm",
+       "-37.4 mm",
+       "81.2 mm"
+      ],
+      [
+       "73.3 mm",
+       "-37 mm",
+       "81.2 mm"
+      ]
+     ],
+     "d": "2.2 mm",
+     "flow": "70 mm/s",
+     "finish": "glow",
+     "color": "#e76624",
+     "ghost": true,
+     "grain": "3 mm"
+    }
+   ]
+  },
+  "dados_medio": {
+   "opacity": 0,
+   "fixed": true,
+   "shapes": [
+    {
+     "tube": [
+      [
+       "86.7 mm",
+       "-40.6 mm",
+       "85.2 mm"
+      ],
+      [
+       "84 mm",
+       "-41.6 mm",
+       "83.6 mm"
+      ],
+      [
+       "83.2 mm",
+       "-42.3 mm",
+       "80.4 mm"
+      ],
+      [
+       "84.2 mm",
+       "-42.3 mm",
+       "77.1 mm"
+      ],
+      [
+       "84.7 mm",
+       "-41 mm",
+       "74.1 mm"
+      ],
+      [
+       "83.1 mm",
+       "-39 mm",
+       "71.8 mm"
+      ],
+      [
+       "80.2 mm",
+       "-37.3 mm",
+       "71.5 mm"
+      ],
+      [
+       "76.9 mm",
+       "-36.5 mm",
+       "71.7 mm"
+      ],
+      [
+       "73.4 mm",
+       "-36.1 mm",
+       "71.7 mm"
+      ]
+     ],
+     "d": "2.2 mm",
+     "flow": "70 mm/s",
+     "finish": "glow",
+     "color": "#00a888",
+     "ghost": true,
+     "grain": "3 mm"
+    }
+   ]
+  },
+  "dados_anelar": {
+   "opacity": 0,
+   "fixed": true,
+   "shapes": [
+    {
+     "tube": [
+      [
+       "89.5 mm",
+       "-40 mm",
+       "60.1 mm"
+      ],
+      [
+       "90 mm",
+       "-37 mm",
+       "60.5 mm"
+      ],
+      [
+       "87.8 mm",
+       "-34.5 mm",
+       "61.1 mm"
+      ],
+      [
+       "86.1 mm",
+       "-35.3 mm",
+       "63.5 mm"
+      ],
+      [
+       "84.7 mm",
+       "-36.6 mm",
+       "66 mm"
+      ],
+      [
+       "81.8 mm",
+       "-37.1 mm",
+       "65.6 mm"
+      ],
+      [
+       "79.9 mm",
+       "-36.4 mm",
+       "63 mm"
+      ],
+      [
+       "76.9 mm",
+       "-35.6 mm",
+       "62.2 mm"
+      ],
+      [
+       "73.5 mm",
+       "-35.2 mm",
+       "62.2 mm"
+      ]
+     ],
+     "d": "2.2 mm",
+     "flow": "70 mm/s",
+     "finish": "glow",
+     "color": "#d28e05",
+     "ghost": true,
+     "grain": "3 mm"
+    }
+   ]
+  },
+  "dados_mindinho": {
+   "opacity": 0,
+   "fixed": true,
+   "shapes": [
+    {
+     "tube": [
+      [
+       "80.2 mm",
+       "-38.4 mm",
+       "40.8 mm"
+      ],
+      [
+       "81.3 mm",
+       "-35.2 mm",
+       "41.3 mm"
+      ],
+      [
+       "79.6 mm",
+       "-33.7 mm",
+       "41.8 mm"
+      ],
+      [
+       "77.3 mm",
+       "-33.6 mm",
+       "43.5 mm"
+      ],
+      [
+       "78.7 mm",
+       "-34.3 mm",
+       "46.4 mm"
+      ],
+      [
+       "80.6 mm",
+       "-35.5 mm",
+       "48.9 mm"
+      ],
+      [
+       "80 mm",
+       "-35.2 mm",
+       "51.8 mm"
+      ],
+      [
+       "77 mm",
+       "-34.7 mm",
+       "52.7 mm"
+      ],
+      [
+       "73.6 mm",
+       "-34.3 mm",
+       "52.7 mm"
+      ]
+     ],
+     "d": "2.2 mm",
+     "flow": "70 mm/s",
+     "finish": "glow",
+     "color": "#e24d8b",
+     "ghost": true,
+     "grain": "3 mm"
+    }
+   ]
+  }
+ },
+ "grips": {
+  "lata": {
+   "kind": "claw",
+   "at": [
+    0,
+    0,
+    "134 mm"
+   ],
+   "from": [
+    0,
+    0,
+    1
+   ]
+  }
+ },
+ "electronics": {
+  "sensors": {
+   "fa_polegar": {
+    "touch": "sensor_a_polegar"
+   },
+   "fa_indicador": {
+    "touch": "sensor_a_indicador"
+   },
+   "fa_medio": {
+    "touch": "sensor_a_medio"
+   },
+   "fa_anelar": {
+    "touch": "sensor_a_anelar"
+   },
+   "fa_mindinho": {
+    "touch": "sensor_a_mindinho"
+   },
+   "fb_polegar": {
+    "touch": "sensor_b_polegar"
+   },
+   "fb_indicador": {
+    "touch": "sensor_b_indicador"
+   },
+   "fb_medio": {
+    "touch": "sensor_b_medio"
+   },
+   "fb_anelar": {
+    "touch": "sensor_b_anelar"
+   },
+   "fb_mindinho": {
+    "touch": "sensor_b_mindinho"
+   }
+  },
+  "loop": {
+   "pa_polegar": "smooth(fa_polegar, 0.12 s)",
+   "pa_indicador": "smooth(fa_indicador, 0.12 s)",
+   "pa_medio": "smooth(fa_medio, 0.12 s)",
+   "pa_anelar": "smooth(fa_anelar, 0.12 s)",
+   "pa_mindinho": "smooth(fa_mindinho, 0.12 s)",
+   "pb_polegar": "smooth(fb_polegar, 0.12 s)",
+   "pb_indicador": "smooth(fb_indicador, 0.12 s)",
+   "pb_medio": "smooth(fb_medio, 0.12 s)",
+   "pb_anelar": "smooth(fb_anelar, 0.12 s)",
+   "pb_mindinho": "smooth(fb_mindinho, 0.12 s)",
+   "on_polegar": "max(pa_polegar, pb_polegar) > 0.05 N",
+   "on_indicador": "max(pa_indicador, pb_indicador) > 0.05 N",
+   "on_medio": "max(pa_medio, pb_medio) > 0.05 N",
+   "on_anelar": "max(pa_anelar, pb_anelar) > 0.05 N",
+   "on_mindinho": "max(pa_mindinho, pb_mindinho) > 0.05 N",
+   "com": "on_polegar+on_indicador+on_medio+on_anelar+on_mindinho"
+  },
+  "outputs": [
+   {
+    "change": "qa_polegar",
+    "when": "pa_polegar > 0.05 N",
+    "color": "#c4484b",
+    "glow": "clamp(0.25 + pa_polegar / 4 N, 0, 1)"
+   },
+   {
+    "change": "qa_polegar",
+    "when": "pa_polegar > 1.5 N",
+    "color": "#ff9d8f",
+    "glow": "clamp(0.25 + pa_polegar / 4 N, 0, 1)"
+   },
+   {
+    "change": "sensor_a_polegar",
+    "when": "pa_polegar > 0.05 N",
+    "color": "#ff5a4d",
+    "glow": "clamp(0.25 + pa_polegar / 4 N, 0, 1)"
+   },
+   {
+    "change": "qb_polegar",
+    "when": "pb_polegar > 0.05 N",
+    "color": "#c4484b",
+    "glow": "clamp(0.25 + pb_polegar / 4 N, 0, 1)"
+   },
+   {
+    "change": "qb_polegar",
+    "when": "pb_polegar > 1.5 N",
+    "color": "#ff9d8f",
+    "glow": "clamp(0.25 + pb_polegar / 4 N, 0, 1)"
+   },
+   {
+    "change": "sensor_b_polegar",
+    "when": "pb_polegar > 0.05 N",
+    "color": "#ff5a4d",
+    "glow": "clamp(0.25 + pb_polegar / 4 N, 0, 1)"
+   },
+   {
+    "change": "dados_polegar",
+    "when": "on_polegar",
+    "opacity": 1
+   },
+   {
+    "change": "qa_indicador",
+    "when": "pa_indicador > 0.05 N",
+    "color": "#c4484b",
+    "glow": "clamp(0.25 + pa_indicador / 4 N, 0, 1)"
+   },
+   {
+    "change": "qa_indicador",
+    "when": "pa_indicador > 1.5 N",
+    "color": "#ff9d8f",
+    "glow": "clamp(0.25 + pa_indicador / 4 N, 0, 1)"
+   },
+   {
+    "change": "sensor_a_indicador",
+    "when": "pa_indicador > 0.05 N",
+    "color": "#ff5a4d",
+    "glow": "clamp(0.25 + pa_indicador / 4 N, 0, 1)"
+   },
+   {
+    "change": "qb_indicador",
+    "when": "pb_indicador > 0.05 N",
+    "color": "#c4484b",
+    "glow": "clamp(0.25 + pb_indicador / 4 N, 0, 1)"
+   },
+   {
+    "change": "qb_indicador",
+    "when": "pb_indicador > 1.5 N",
+    "color": "#ff9d8f",
+    "glow": "clamp(0.25 + pb_indicador / 4 N, 0, 1)"
+   },
+   {
+    "change": "sensor_b_indicador",
+    "when": "pb_indicador > 0.05 N",
+    "color": "#ff5a4d",
+    "glow": "clamp(0.25 + pb_indicador / 4 N, 0, 1)"
+   },
+   {
+    "change": "dados_indicador",
+    "when": "on_indicador",
+    "opacity": 1
+   },
+   {
+    "change": "qa_medio",
+    "when": "pa_medio > 0.05 N",
+    "color": "#c4484b",
+    "glow": "clamp(0.25 + pa_medio / 4 N, 0, 1)"
+   },
+   {
+    "change": "qa_medio",
+    "when": "pa_medio > 1.5 N",
+    "color": "#ff9d8f",
+    "glow": "clamp(0.25 + pa_medio / 4 N, 0, 1)"
+   },
+   {
+    "change": "sensor_a_medio",
+    "when": "pa_medio > 0.05 N",
+    "color": "#ff5a4d",
+    "glow": "clamp(0.25 + pa_medio / 4 N, 0, 1)"
+   },
+   {
+    "change": "qb_medio",
+    "when": "pb_medio > 0.05 N",
+    "color": "#c4484b",
+    "glow": "clamp(0.25 + pb_medio / 4 N, 0, 1)"
+   },
+   {
+    "change": "qb_medio",
+    "when": "pb_medio > 1.5 N",
+    "color": "#ff9d8f",
+    "glow": "clamp(0.25 + pb_medio / 4 N, 0, 1)"
+   },
+   {
+    "change": "sensor_b_medio",
+    "when": "pb_medio > 0.05 N",
+    "color": "#ff5a4d",
+    "glow": "clamp(0.25 + pb_medio / 4 N, 0, 1)"
+   },
+   {
+    "change": "dados_medio",
+    "when": "on_medio",
+    "opacity": 1
+   },
+   {
+    "change": "qa_anelar",
+    "when": "pa_anelar > 0.05 N",
+    "color": "#c4484b",
+    "glow": "clamp(0.25 + pa_anelar / 4 N, 0, 1)"
+   },
+   {
+    "change": "qa_anelar",
+    "when": "pa_anelar > 1.5 N",
+    "color": "#ff9d8f",
+    "glow": "clamp(0.25 + pa_anelar / 4 N, 0, 1)"
+   },
+   {
+    "change": "sensor_a_anelar",
+    "when": "pa_anelar > 0.05 N",
+    "color": "#ff5a4d",
+    "glow": "clamp(0.25 + pa_anelar / 4 N, 0, 1)"
+   },
+   {
+    "change": "qb_anelar",
+    "when": "pb_anelar > 0.05 N",
+    "color": "#c4484b",
+    "glow": "clamp(0.25 + pb_anelar / 4 N, 0, 1)"
+   },
+   {
+    "change": "qb_anelar",
+    "when": "pb_anelar > 1.5 N",
+    "color": "#ff9d8f",
+    "glow": "clamp(0.25 + pb_anelar / 4 N, 0, 1)"
+   },
+   {
+    "change": "sensor_b_anelar",
+    "when": "pb_anelar > 0.05 N",
+    "color": "#ff5a4d",
+    "glow": "clamp(0.25 + pb_anelar / 4 N, 0, 1)"
+   },
+   {
+    "change": "dados_anelar",
+    "when": "on_anelar",
+    "opacity": 1
+   },
+   {
+    "change": "qa_mindinho",
+    "when": "pa_mindinho > 0.05 N",
+    "color": "#c4484b",
+    "glow": "clamp(0.25 + pa_mindinho / 4 N, 0, 1)"
+   },
+   {
+    "change": "qa_mindinho",
+    "when": "pa_mindinho > 1.5 N",
+    "color": "#ff9d8f",
+    "glow": "clamp(0.25 + pa_mindinho / 4 N, 0, 1)"
+   },
+   {
+    "change": "sensor_a_mindinho",
+    "when": "pa_mindinho > 0.05 N",
+    "color": "#ff5a4d",
+    "glow": "clamp(0.25 + pa_mindinho / 4 N, 0, 1)"
+   },
+   {
+    "change": "qb_mindinho",
+    "when": "pb_mindinho > 0.05 N",
+    "color": "#c4484b",
+    "glow": "clamp(0.25 + pb_mindinho / 4 N, 0, 1)"
+   },
+   {
+    "change": "qb_mindinho",
+    "when": "pb_mindinho > 1.5 N",
+    "color": "#ff9d8f",
+    "glow": "clamp(0.25 + pb_mindinho / 4 N, 0, 1)"
+   },
+   {
+    "change": "sensor_b_mindinho",
+    "when": "pb_mindinho > 0.05 N",
+    "color": "#ff5a4d",
+    "glow": "clamp(0.25 + pb_mindinho / 4 N, 0, 1)"
+   },
+   {
+    "change": "dados_mindinho",
+    "when": "on_mindinho",
+    "opacity": 1
+   },
+   {
+    "change": "led_d3",
+    "glow": 1,
+    "color": "#34ff6a"
+   },
+   {
+    "change": "led_d4",
+    "when": "mod(time, 1 s) < 0.15 s",
+    "glow": 1,
+    "color": "#3d8bff"
+   },
+   {
+    "change": "led_d5",
+    "when": "com * (mod(time, 0.5 s) < 0.2 s)",
+    "glow": 1,
+    "color": "#ffd21f"
+   }
+  ]
+ },
+ "camera": {
+  "from": [
+   "-16 deg",
+   "16 deg"
+  ],
+  "at": [
+   "92 mm",
+   "30 mm",
+   "118 mm"
+  ],
+  "span": "370 mm"
+ },
+ "scenes": [
+  {
+   "title": "Segurar a lata",
+   "duration": "15 s",
+   "expect": [
+    "lata on floor",
+    "flexao_polegar fails at 3.4 s",
+    "flexao_indicador fails at 2.6 s",
+    "flexao_medio fails at 2.6 s",
+    "flexao_anelar fails at 2.6 s",
+    "flexao_mindinho fails at 2.6 s"
+   ],
+   "inputs": [],
+   "steps": [
+    {
+     "t": 0,
+     "for": "1.8 s",
+     "carry": "lata",
+     "to": [
+      "89 mm",
+      "34 mm",
+      "13 mm"
+     ],
+     "lift": 0,
+     "hold": "3.4 s",
+     "button": "Segurar a lata"
+    },
+    {
+     "t": "1.9 s",
+     "for": "1.2 s",
+     "drive": "oposicao_polegar",
+     "to": "84 deg",
+     "hand": false,
+     "most": "0.6 N·m",
+     "hold": "999 s"
+    },
+    {
+     "t": "3.4 s",
+     "for": "1.6 s",
+     "drive": "flexao_polegar",
+     "to": "41 deg",
+     "hand": false,
+     "most": "0.12 N·m",
+     "hold": "999 s"
+    },
+    {
+     "t": "2.6 s",
+     "for": "1.6 s",
+     "drive": "flexao_indicador",
+     "to": "80 deg",
+     "hand": false,
+     "most": "0.22 N·m",
+     "hold": "999 s"
+    },
+    {
+     "t": "2.6 s",
+     "for": "1.6 s",
+     "drive": "flexao_medio",
+     "to": "80 deg",
+     "hand": false,
+     "most": "0.22 N·m",
+     "hold": "999 s"
+    },
+    {
+     "t": "2.6 s",
+     "for": "1.6 s",
+     "drive": "flexao_anelar",
+     "to": "80 deg",
+     "hand": false,
+     "most": "0.22 N·m",
+     "hold": "999 s"
+    },
+    {
+     "t": "2.6 s",
+     "for": "1.6 s",
+     "drive": "flexao_mindinho",
+     "to": "80 deg",
+     "hand": false,
+     "most": "0.16 N·m",
+     "hold": "999 s"
+    },
+    {
+     "t": "9 s",
+     "for": "0.8 s",
+     "carry": "lata",
+     "to": [
+      "89 mm",
+      "34 mm",
+      "2 mm"
+     ],
+     "lift": 0,
+     "hold": "2 s",
+     "button": "Soltar a lata"
+    },
+    {
+     "t": "9.8 s",
+     "for": "1.2 s",
+     "drive": "flexao_polegar",
+     "to": 0,
+     "hand": false,
+     "most": "0.4 N·m",
+     "hold": "999 s"
+    },
+    {
+     "t": "9.8 s",
+     "for": "1.2 s",
+     "drive": "flexao_indicador",
+     "to": 0,
+     "hand": false,
+     "most": "0.4 N·m",
+     "hold": "999 s"
+    },
+    {
+     "t": "9.8 s",
+     "for": "1.2 s",
+     "drive": "flexao_medio",
+     "to": 0,
+     "hand": false,
+     "most": "0.4 N·m",
+     "hold": "999 s"
+    },
+    {
+     "t": "9.8 s",
+     "for": "1.2 s",
+     "drive": "flexao_anelar",
+     "to": 0,
+     "hand": false,
+     "most": "0.4 N·m",
+     "hold": "999 s"
+    },
+    {
+     "t": "9.8 s",
+     "for": "1.2 s",
+     "drive": "flexao_mindinho",
+     "to": 0,
+     "hand": false,
+     "most": "0.4 N·m",
+     "hold": "999 s"
+    },
+    {
+     "t": "10 s",
+     "for": "1.2 s",
+     "drive": "oposicao_polegar",
+     "to": 0,
+     "hand": false,
+     "most": "0.6 N·m",
+     "hold": "999 s"
+    },
+    {
+     "t": "11.8 s",
+     "for": "1.6 s",
+     "carry": "lata",
+     "to": [
+      "250 mm",
+      "50 mm",
+      "0.5 mm"
+     ],
+     "lift": 0
+    }
+   ]
+  },
+  {
+   "title": "Tocar nos sensores",
+   "duration": "14 s",
+   "expect": [],
+   "inputs": [],
+   "design": {
+    "at": [
+     0,
+     0,
+     "105 mm"
+    ],
+    "turn": [
+     0,
+     0,
+     "180 deg"
+    ],
+    "fixed": true,
+    "hollow": [
+     "polegar_proximal"
+    ],
+    "standIns": {
+     "polegar_base": [],
+     "membrana_0": [],
+     "membrana_1": [],
+     "membrana_2": [],
+     "membrana_3": [],
+     "membrana_4": [],
+     "membrana_5": [],
+     "prega_0": [],
+     "prega_1": [],
+     "prega_2": [],
+     "prega_3": [],
+     "anel_polegar_0": [],
+     "anel_polegar_1": [],
+     "anel_polegar_2": [],
+     "anel_polegar_3": [],
+     "anel_indicador_0": [],
+     "anel_indicador_1": [],
+     "anel_indicador_2": [],
+     "anel_indicador_3": [],
+     "dobra_indicador_0": [],
+     "dobra_indicador_1": [],
+     "dobra_indicador_2": [],
+     "dobra_indicador_3": [],
+     "anel_medio_0": [],
+     "anel_medio_1": [],
+     "anel_medio_2": [],
+     "anel_medio_3": [],
+     "dobra_medio_0": [],
+     "dobra_medio_1": [],
+     "dobra_medio_2": [],
+     "dobra_medio_3": [],
+     "anel_anelar_0": [],
+     "anel_anelar_1": [],
+     "anel_anelar_2": [],
+     "anel_anelar_3": [],
+     "dobra_anelar_0": [],
+     "dobra_anelar_1": [],
+     "dobra_anelar_2": [],
+     "dobra_anelar_3": [],
+     "anel_mindinho_0": [],
+     "anel_mindinho_1": [],
+     "anel_mindinho_2": [],
+     "anel_mindinho_3": [],
+     "dobra_mindinho_0": [],
+     "dobra_mindinho_1": [],
+     "dobra_mindinho_2": [],
+     "dobra_mindinho_3": [],
+     "chapa": [],
+     "tela": [],
+     "tela_icones": [],
+     "botao": [],
+     "parafusos": [],
+     "malha": [],
+     "colar": [],
+     "acoplamento": [],
+     "esferas": [],
+     "bossa_lateral": [],
+     "botao_lateral": [],
+     "junta_polegar": [],
+     "junta_indicador": [],
+     "junta_medio": [],
+     "junta_anelar": [],
+     "junta_mindinho": [],
+     "central_placa": [],
+     "central_pretos": [],
+     "central_chips": [],
+     "central_metal": [],
+     "central_ouro": [],
+     "central_travas": [],
+     "central_conectores": [],
+     "central_letras": [],
+     "central_capa_bat": [],
+     "led_d3": [],
+     "led_d4": [],
+     "led_d5": [],
+     "led_d6": [],
+     "central_ilhas": [],
+     "central_serigrafia": [],
+     "central_trilhas": [],
+     "eletrodos_a_indicador": [],
+     "eletrodos_b_indicador": [],
+     "eletrodos_a_medio": [],
+     "eletrodos_b_medio": [],
+     "eletrodos_a_anelar": [],
+     "eletrodos_b_anelar": [],
+     "eletrodos_a_mindinho": [],
+     "eletrodos_b_mindinho": [],
+     "eletrodos_a_polegar": [],
+     "eletrodos_b_polegar": [],
+     "reforcos": [],
+     "espuma_indicador": [],
+     "espuma_medio": [],
+     "espuma_anelar": [],
+     "espuma_mindinho": [],
+     "espuma_polegar": [],
+     "espumas_central": [],
+     "fita_indicador_distal": [],
+     "fita_indicador_proximal": [],
+     "fita_indicador_palma": [],
+     "fita_medio_distal": [],
+     "fita_medio_proximal": [],
+     "fita_medio_palma": [],
+     "fita_anelar_distal": [],
+     "fita_anelar_proximal": [],
+     "fita_anelar_palma": [],
+     "fita_mindinho_distal": [],
+     "fita_mindinho_proximal": [],
+     "fita_mindinho_palma": [],
+     "fita_polegar_distal": [],
+     "fita_polegar_raiz": [],
+     "fita_polegar_palma": [],
+     "fita_polegar_proximal": [],
+     "cobre_indicador_distal": [],
+     "cobre_indicador_proximal": [],
+     "cobre_base": [],
+     "cobre_medio_distal": [],
+     "cobre_medio_proximal": [],
+     "cobre_anelar_distal": [],
+     "cobre_anelar_proximal": [],
+     "cobre_mindinho_distal": [],
+     "cobre_mindinho_proximal": [],
+     "cobre_polegar_distal": [],
+     "cobre_polegar_base": [],
+     "cobre_polegar_proximal": [],
+     "no_flex": [],
+     "no_cobre": [],
+     "no_cobre_polegar": [],
+     "no_ilhas": [],
+     "no_serigrafia": [],
+     "no_chips": [],
+     "no_metal": [],
+     "no_letras": [],
+     "laco_a_indicador_0": [],
+     "laco_a_indicador_1": [],
+     "laco_a_indicador_2": [],
+     "laco_a_indicador_3": [],
+     "laco_a_indicador_4": [],
+     "laco_a_indicador_5": [],
+     "laco_a_indicador_6": [],
+     "laco_a_indicador_7": [],
+     "laco_a_indicador_8": [],
+     "laco_a_indicador_9": [],
+     "laco_a_indicador_10": [],
+     "laco_a_indicador_11": [],
+     "laco_cauda_indicador_0": [],
+     "laco_cauda_indicador_1": [],
+     "laco_cauda_indicador_2": [],
+     "laco_cauda_indicador_3": [],
+     "laco_cauda_indicador_4": [],
+     "laco_cauda_indicador_5": [],
+     "laco_cauda_indicador_6": [],
+     "laco_cauda_indicador_7": [],
+     "laco_cauda_indicador_8": [],
+     "laco_cauda_indicador_9": [],
+     "laco_cauda_indicador_10": [],
+     "laco_cauda_indicador_11": [],
+     "laco_b_indicador_0": [],
+     "laco_b_indicador_1": [],
+     "laco_b_indicador_2": [],
+     "laco_b_indicador_3": [],
+     "laco_b_indicador_4": [],
+     "laco_b_indicador_5": [],
+     "laco_b_indicador_6": [],
+     "laco_b_indicador_7": [],
+     "laco_b_indicador_8": [],
+     "laco_b_indicador_9": [],
+     "laco_b_indicador_10": [],
+     "laco_b_indicador_11": [],
+     "laco_a_medio_0": [],
+     "laco_a_medio_1": [],
+     "laco_a_medio_2": [],
+     "laco_a_medio_3": [],
+     "laco_a_medio_4": [],
+     "laco_a_medio_5": [],
+     "laco_a_medio_6": [],
+     "laco_a_medio_7": [],
+     "laco_a_medio_8": [],
+     "laco_a_medio_9": [],
+     "laco_a_medio_10": [],
+     "laco_a_medio_11": [],
+     "laco_cauda_medio_0": [],
+     "laco_cauda_medio_1": [],
+     "laco_cauda_medio_2": [],
+     "laco_cauda_medio_3": [],
+     "laco_cauda_medio_4": [],
+     "laco_cauda_medio_5": [],
+     "laco_cauda_medio_6": [],
+     "laco_cauda_medio_7": [],
+     "laco_cauda_medio_8": [],
+     "laco_cauda_medio_9": [],
+     "laco_cauda_medio_10": [],
+     "laco_cauda_medio_11": [],
+     "laco_b_medio_0": [],
+     "laco_b_medio_1": [],
+     "laco_b_medio_2": [],
+     "laco_b_medio_3": [],
+     "laco_b_medio_4": [],
+     "laco_b_medio_5": [],
+     "laco_b_medio_6": [],
+     "laco_b_medio_7": [],
+     "laco_b_medio_8": [],
+     "laco_b_medio_9": [],
+     "laco_b_medio_10": [],
+     "laco_b_medio_11": [],
+     "laco_a_anelar_0": [],
+     "laco_a_anelar_1": [],
+     "laco_a_anelar_2": [],
+     "laco_a_anelar_3": [],
+     "laco_a_anelar_4": [],
+     "laco_a_anelar_5": [],
+     "laco_a_anelar_6": [],
+     "laco_a_anelar_7": [],
+     "laco_a_anelar_8": [],
+     "laco_a_anelar_9": [],
+     "laco_a_anelar_10": [],
+     "laco_a_anelar_11": [],
+     "laco_cauda_anelar_0": [],
+     "laco_cauda_anelar_1": [],
+     "laco_cauda_anelar_2": [],
+     "laco_cauda_anelar_3": [],
+     "laco_cauda_anelar_4": [],
+     "laco_cauda_anelar_5": [],
+     "laco_cauda_anelar_6": [],
+     "laco_cauda_anelar_7": [],
+     "laco_cauda_anelar_8": [],
+     "laco_cauda_anelar_9": [],
+     "laco_cauda_anelar_10": [],
+     "laco_cauda_anelar_11": [],
+     "laco_b_anelar_0": [],
+     "laco_b_anelar_1": [],
+     "laco_b_anelar_2": [],
+     "laco_b_anelar_3": [],
+     "laco_b_anelar_4": [],
+     "laco_b_anelar_5": [],
+     "laco_b_anelar_6": [],
+     "laco_b_anelar_7": [],
+     "laco_b_anelar_8": [],
+     "laco_b_anelar_9": [],
+     "laco_b_anelar_10": [],
+     "laco_b_anelar_11": [],
+     "laco_a_mindinho_0": [],
+     "laco_a_mindinho_1": [],
+     "laco_a_mindinho_2": [],
+     "laco_a_mindinho_3": [],
+     "laco_a_mindinho_4": [],
+     "laco_a_mindinho_5": [],
+     "laco_a_mindinho_6": [],
+     "laco_a_mindinho_7": [],
+     "laco_a_mindinho_8": [],
+     "laco_a_mindinho_9": [],
+     "laco_a_mindinho_10": [],
+     "laco_a_mindinho_11": [],
+     "laco_cauda_mindinho_0": [],
+     "laco_cauda_mindinho_1": [],
+     "laco_cauda_mindinho_2": [],
+     "laco_cauda_mindinho_3": [],
+     "laco_cauda_mindinho_4": [],
+     "laco_cauda_mindinho_5": [],
+     "laco_cauda_mindinho_6": [],
+     "laco_cauda_mindinho_7": [],
+     "laco_cauda_mindinho_8": [],
+     "laco_cauda_mindinho_9": [],
+     "laco_cauda_mindinho_10": [],
+     "laco_cauda_mindinho_11": [],
+     "laco_b_mindinho_0": [],
+     "laco_b_mindinho_1": [],
+     "laco_b_mindinho_2": [],
+     "laco_b_mindinho_3": [],
+     "laco_b_mindinho_4": [],
+     "laco_b_mindinho_5": [],
+     "laco_b_mindinho_6": [],
+     "laco_b_mindinho_7": [],
+     "laco_b_mindinho_8": [],
+     "laco_b_mindinho_9": [],
+     "laco_b_mindinho_10": [],
+     "laco_b_mindinho_11": [],
+     "laco_a_polegar_0": [],
+     "laco_a_polegar_1": [],
+     "laco_a_polegar_2": [],
+     "laco_a_polegar_3": [],
+     "laco_a_polegar_4": [],
+     "laco_a_polegar_5": [],
+     "laco_a_polegar_6": [],
+     "laco_a_polegar_7": [],
+     "laco_a_polegar_8": [],
+     "laco_a_polegar_9": [],
+     "laco_a_polegar_10": [],
+     "laco_a_polegar_11": [],
+     "laco_cauda_polegar_0": [],
+     "laco_cauda_polegar_1": [],
+     "laco_cauda_polegar_2": [],
+     "laco_cauda_polegar_3": [],
+     "laco_cauda_polegar_4": [],
+     "laco_cauda_polegar_5": [],
+     "laco_cauda_polegar_6": [],
+     "laco_cauda_polegar_7": [],
+     "laco_cauda_polegar_8": [],
+     "laco_cauda_polegar_9": [],
+     "laco_cauda_polegar_10": [],
+     "laco_cauda_polegar_11": [],
+     "laco_b_polegar_0": [],
+     "laco_b_polegar_1": [],
+     "laco_b_polegar_2": [],
+     "laco_b_polegar_3": [],
+     "laco_b_polegar_4": [],
+     "laco_b_polegar_5": [],
+     "laco_b_polegar_6": [],
+     "laco_b_polegar_7": [],
+     "laco_b_polegar_8": [],
+     "laco_b_polegar_9": [],
+     "laco_b_polegar_10": [],
+     "laco_b_polegar_11": [],
+     "laco_r_polegar_0": [],
+     "laco_r_polegar_1": [],
+     "laco_r_polegar_2": [],
+     "laco_r_polegar_3": [],
+     "laco_r_polegar_4": [],
+     "laco_r_polegar_5": [],
+     "laco_r_polegar_6": [],
+     "laco_r_polegar_7": [],
+     "laco_r_polegar_8": [],
+     "laco_r_polegar_9": [],
+     "laco_r_polegar_10": [],
+     "laco_r_polegar_11": [],
+     "base": [
+      {
+       "box": [
+        "9 mm",
+        "19.7 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-33.5 mm",
+        "12.3 mm",
+        "10.1 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "20.1 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-33.5 mm",
+        "12.6 mm",
+        "20.1 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "25.2 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-33.5 mm",
+        "10.3 mm",
+        "30.2 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "31.5 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-33.5 mm",
+        "9.9 mm",
+        "40.3 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "26.5 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-33.5 mm",
+        "6.6 mm",
+        "50.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "19.6 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-33.5 mm",
+        "-12.7 mm",
+        "60.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "18.4 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-33.5 mm",
+        "-13.9 mm",
+        "70.7 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "23.2 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-33.5 mm",
+        "-16.4 mm",
+        "80.8 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "41.6 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-24.5 mm",
+        "2.2 mm",
+        "10.1 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "46.1 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-24.5 mm",
+        "1.6 mm",
+        "20.1 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "49.1 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-24.5 mm",
+        "0.8 mm",
+        "30.2 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "51.5 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-24.5 mm",
+        "0.4 mm",
+        "40.3 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "50.5 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-24.5 mm",
+        "-1.9 mm",
+        "50.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "33.7 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-24.5 mm",
+        "-11.7 mm",
+        "60.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "29.4 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-24.5 mm",
+        "-15.2 mm",
+        "70.7 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "34.1 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-24.5 mm",
+        "-17.1 mm",
+        "80.8 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "24.8 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-24.5 mm",
+        "-16.7 mm",
+        "90.8 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "18.2 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-24.5 mm",
+        "-18.1 mm",
+        "101 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "46.9 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-15.5 mm",
+        "-0.7 mm",
+        "10.1 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "47.2 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-15.5 mm",
+        "-0.7 mm",
+        "20.1 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "48.9 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-15.5 mm",
+        "-1.2 mm",
+        "30.2 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "51.1 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-15.5 mm",
+        "-1.3 mm",
+        "40.3 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "48.2 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-15.5 mm",
+        "-4.9 mm",
+        "50.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "35.7 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-15.5 mm",
+        "-12.2 mm",
+        "60.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "30.8 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-15.5 mm",
+        "-14.4 mm",
+        "70.7 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "34.9 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-15.5 mm",
+        "-16.1 mm",
+        "80.8 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "29.2 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-15.5 mm",
+        "-13.6 mm",
+        "90.8 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "17.8 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-15.5 mm",
+        "-17.1 mm",
+        "101 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "56.6 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-6.5 mm",
+        "1 mm",
+        "10.1 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "52.9 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-6.5 mm",
+        "1.4 mm",
+        "20.1 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "47.2 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-6.5 mm",
+        "-2.4 mm",
+        "30.2 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "43.6 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-6.5 mm",
+        "-5.4 mm",
+        "40.3 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "38.1 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-6.5 mm",
+        "-10.1 mm",
+        "50.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "34.5 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-6.5 mm",
+        "-13.1 mm",
+        "60.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "31.4 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-6.5 mm",
+        "-14.5 mm",
+        "70.7 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "36.1 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-6.5 mm",
+        "-15.8 mm",
+        "80.8 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "33.3 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-6.5 mm",
+        "-15.2 mm",
+        "90.8 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "23.5 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-6.5 mm",
+        "-17.9 mm",
+        "101 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "58.6 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "2.5 mm",
+        "1 mm",
+        "10.1 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "51 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "2.5 mm",
+        "1.1 mm",
+        "20.1 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "44.2 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "2.5 mm",
+        "-2.9 mm",
+        "30.2 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "37 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "2.5 mm",
+        "-7.7 mm",
+        "40.3 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "34.2 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "2.5 mm",
+        "-10.6 mm",
+        "50.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "32.7 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "2.5 mm",
+        "-12.5 mm",
+        "60.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "31.3 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "2.5 mm",
+        "-14 mm",
+        "70.7 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "36.8 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "2.5 mm",
+        "-15.4 mm",
+        "80.8 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "32.6 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "2.5 mm",
+        "-14.6 mm",
+        "90.8 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "23.3 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "2.5 mm",
+        "-17.2 mm",
+        "101 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "57.1 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "11.5 mm",
+        "0.9 mm",
+        "10.1 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "48.4 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "11.5 mm",
+        "0.6 mm",
+        "20.1 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "38.1 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "11.5 mm",
+        "-4.6 mm",
+        "30.2 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "33.2 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "11.5 mm",
+        "-7.7 mm",
+        "40.3 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "32.6 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "11.5 mm",
+        "-9.2 mm",
+        "50.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "31.1 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "11.5 mm",
+        "-11.1 mm",
+        "60.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "30.7 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "11.5 mm",
+        "-12.5 mm",
+        "70.7 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "34.7 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "11.5 mm",
+        "-13.5 mm",
+        "80.8 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "29.6 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "11.5 mm",
+        "-12.6 mm",
+        "90.8 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "20.3 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "11.5 mm",
+        "-15.2 mm",
+        "101 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "51.2 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "20.5 mm",
+        "1 mm",
+        "10.1 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "43.2 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "20.5 mm",
+        "-0.6 mm",
+        "20.1 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "35.2 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "20.5 mm",
+        "-5.2 mm",
+        "30.2 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "34.5 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "20.5 mm",
+        "-6.4 mm",
+        "40.3 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "34.9 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "20.5 mm",
+        "-7.2 mm",
+        "50.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "33.8 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "20.5 mm",
+        "-9 mm",
+        "60.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "32.5 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "20.5 mm",
+        "-10.9 mm",
+        "70.7 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "35.9 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "20.5 mm",
+        "-12.9 mm",
+        "80.8 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "28.5 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "20.5 mm",
+        "-12.1 mm",
+        "90.8 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "19.7 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "20.5 mm",
+        "-14.5 mm",
+        "101 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "39.6 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "29.5 mm",
+        "0.8 mm",
+        "10.1 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "33.4 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "29.5 mm",
+        "-2.6 mm",
+        "20.1 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "32.7 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "29.5 mm",
+        "-4.2 mm",
+        "30.2 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "33.6 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "29.5 mm",
+        "-4.7 mm",
+        "40.3 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "34.3 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "29.5 mm",
+        "-5.5 mm",
+        "50.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "33.5 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "29.5 mm",
+        "-6.9 mm",
+        "60.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "33.4 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "29.5 mm",
+        "-9.2 mm",
+        "70.7 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "29.3 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "29.5 mm",
+        "-8.1 mm",
+        "80.8 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "25.3 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "29.5 mm",
+        "-11.8 mm",
+        "90.8 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "19.8 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "38.5 mm",
+        "-3 mm",
+        "20.1 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "22.6 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "38.5 mm",
+        "-3.5 mm",
+        "30.2 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "24.2 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "38.5 mm",
+        "-4.3 mm",
+        "40.3 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "26.2 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "38.5 mm",
+        "-5.1 mm",
+        "50.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "27.2 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "38.5 mm",
+        "-6.4 mm",
+        "60.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "29.9 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "38.5 mm",
+        "-9.1 mm",
+        "70.7 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "22 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "38.5 mm",
+        "-7 mm",
+        "80.8 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "17.8 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "38.5 mm",
+        "-8.1 mm",
+        "90.8 mm"
+       ]
+      }
+     ]
+    },
+    "flexible": [
+     "cobre_anelar_distal",
+     "cobre_anelar_proximal",
+     "cobre_base",
+     "cobre_indicador_distal",
+     "cobre_indicador_proximal",
+     "cobre_medio_distal",
+     "cobre_medio_proximal",
+     "cobre_mindinho_distal",
+     "cobre_mindinho_proximal",
+     "cobre_polegar_base",
+     "cobre_polegar_distal",
+     "cobre_polegar_proximal",
+     "eletrodos_a_anelar",
+     "eletrodos_a_indicador",
+     "eletrodos_a_medio",
+     "eletrodos_a_mindinho",
+     "eletrodos_a_polegar",
+     "eletrodos_b_anelar",
+     "eletrodos_b_indicador",
+     "eletrodos_b_medio",
+     "eletrodos_b_mindinho",
+     "eletrodos_b_polegar",
+     "fita_anelar_distal",
+     "fita_anelar_palma",
+     "fita_anelar_proximal",
+     "fita_indicador_distal",
+     "fita_indicador_palma",
+     "fita_indicador_proximal",
+     "fita_medio_distal",
+     "fita_medio_palma",
+     "fita_medio_proximal",
+     "fita_mindinho_distal",
+     "fita_mindinho_palma",
+     "fita_mindinho_proximal",
+     "fita_polegar_distal",
+     "fita_polegar_palma",
+     "fita_polegar_proximal",
+     "fita_polegar_raiz",
+     "sensor_a_anelar",
+     "sensor_a_indicador",
+     "sensor_a_medio",
+     "sensor_a_mindinho",
+     "sensor_a_polegar",
+     "sensor_b_anelar",
+     "sensor_b_indicador",
+     "sensor_b_medio",
+     "sensor_b_mindinho",
+     "sensor_b_polegar"
+    ]
+   },
+   "props": {
+    "suporte": {
+     "fixed": true,
+     "material": "Aluminum",
+     "shapes": [
+      {
+       "tube": [
+        [
+         0,
+         "-1 mm",
+         "86 mm"
+        ],
+        [
+         0,
+         "-1 mm",
+         "45 mm"
+        ],
+        [
+         0,
+         "-1 mm",
+         "9 mm"
+        ]
+       ],
+       "d": [
+        "42 mm",
+        "54 mm",
+        "66 mm"
+       ],
+       "color": "#1c1e21",
+       "finish": "gloss"
+      },
+      {
+       "cylinder": [
+        "130 mm",
+        "10 mm"
+       ],
+       "at": [
+        0,
+        "-1 mm",
+        "5 mm"
+       ],
+       "color": "#c4c8cc",
+       "finish": "metal"
+      }
+     ]
+    },
+    "lata": null,
+    "cabo": null,
+    "dados_polegar": null,
+    "dados_indicador": null,
+    "dados_medio": null,
+    "dados_anelar": null,
+    "dados_mindinho": null,
+    "monitor": {
+     "fixed": true,
+     "material": "ABS",
+     "at": [
+      "-190 mm",
+      "60 mm",
+      "150 mm"
+     ],
+     "turn": [
+      "78 deg",
+      0,
+      0
+     ],
+     "shapes": [
+      {
+       "box": [
+        "210 mm",
+        "132 mm",
+        "9 mm"
+       ],
+       "round": "3 mm",
+       "color": "#101216"
+      },
+      {
+       "box": [
+        "202 mm",
+        "124 mm",
+        "0.6 mm"
+       ],
+       "at": [
+        0,
+        0,
+        "4.6 mm"
+       ],
+       "color": "#1b2027"
+      },
+      {
+       "box": [
+        "60 mm",
+        "9 mm",
+        "0.4 mm"
+       ],
+       "at": [
+        "-66 mm",
+        "52 mm",
+        "5 mm"
+       ],
+       "color": "#1b2027",
+       "text": "Pressão",
+       "ink": "#e8edf2"
+      },
+      {
+       "box": [
+        "26 mm",
+        "8 mm",
+        "0.4 mm"
+       ],
+       "at": [
+        "-84 mm",
+        "24 mm",
+        "5 mm"
+       ],
+       "color": "#1b2027",
+       "text": "Ponta",
+       "ink": "#b9c3cd"
+      },
+      {
+       "box": [
+        "26 mm",
+        "8 mm",
+        "0.4 mm"
+       ],
+       "at": [
+        "-84 mm",
+        "-10 mm",
+        "5 mm"
+       ],
+       "color": "#1b2027",
+       "text": "Palma",
+       "ink": "#b9c3cd"
+      },
+      {
+       "box": [
+        "30 mm",
+        "7 mm",
+        "0.4 mm"
+       ],
+       "at": [
+        "-50 mm",
+        "-32.5 mm",
+        "5 mm"
+       ],
+       "color": "#1b2027",
+       "text": "Polegar",
+       "ink": "#338ced"
+      },
+      {
+       "box": [
+        "30 mm",
+        "7 mm",
+        "0.4 mm"
+       ],
+       "at": [
+        "-17 mm",
+        "-32.5 mm",
+        "5 mm"
+       ],
+       "color": "#1b2027",
+       "text": "Indicador",
+       "ink": "#e76624"
+      },
+      {
+       "box": [
+        "30 mm",
+        "7 mm",
+        "0.4 mm"
+       ],
+       "at": [
+        "16 mm",
+        "-32.5 mm",
+        "5 mm"
+       ],
+       "color": "#1b2027",
+       "text": "Médio",
+       "ink": "#00a888"
+      },
+      {
+       "box": [
+        "30 mm",
+        "7 mm",
+        "0.4 mm"
+       ],
+       "at": [
+        "49 mm",
+        "-32.5 mm",
+        "5 mm"
+       ],
+       "color": "#1b2027",
+       "text": "Anelar",
+       "ink": "#d28e05"
+      },
+      {
+       "box": [
+        "30 mm",
+        "7 mm",
+        "0.4 mm"
+       ],
+       "at": [
+        "82 mm",
+        "-32.5 mm",
+        "5 mm"
+       ],
+       "color": "#1b2027",
+       "text": "Mindinho",
+       "ink": "#e24d8b"
+      }
+     ]
+    },
+    "pe": {
+     "fixed": true,
+     "material": "ABS",
+     "shapes": [
+      {
+       "cylinder": [
+        "16 mm",
+        "100 mm"
+       ],
+       "at": [
+        "-190 mm",
+        "74 mm",
+        "50 mm"
+       ],
+       "color": "#23262b"
+      },
+      {
+       "box": [
+        "120 mm",
+        "80 mm",
+        "6 mm"
+       ],
+       "round": "2 mm",
+       "at": [
+        "-190 mm",
+        "74 mm",
+        "3 mm"
+       ],
+       "color": "#23262b"
+      }
+     ]
+    }
+   },
+   "electronics": {
+    "outputs": [
+     {
+      "change": "qa_polegar",
+      "when": "pa_polegar > 0.05 N",
+      "color": "#c4484b",
+      "glow": "clamp(0.25 + pa_polegar / 4 N, 0, 1)"
+     },
+     {
+      "change": "qa_polegar",
+      "when": "pa_polegar > 1.5 N",
+      "color": "#ff9d8f",
+      "glow": "clamp(0.25 + pa_polegar / 4 N, 0, 1)"
+     },
+     {
+      "change": "sensor_a_polegar",
+      "when": "pa_polegar > 0.05 N",
+      "color": "#ff5a4d",
+      "glow": "clamp(0.25 + pa_polegar / 4 N, 0, 1)"
+     },
+     {
+      "change": "qb_polegar",
+      "when": "pb_polegar > 0.05 N",
+      "color": "#c4484b",
+      "glow": "clamp(0.25 + pb_polegar / 4 N, 0, 1)"
+     },
+     {
+      "change": "qb_polegar",
+      "when": "pb_polegar > 1.5 N",
+      "color": "#ff9d8f",
+      "glow": "clamp(0.25 + pb_polegar / 4 N, 0, 1)"
+     },
+     {
+      "change": "sensor_b_polegar",
+      "when": "pb_polegar > 0.05 N",
+      "color": "#ff5a4d",
+      "glow": "clamp(0.25 + pb_polegar / 4 N, 0, 1)"
+     },
+     {
+      "change": "qa_indicador",
+      "when": "pa_indicador > 0.05 N",
+      "color": "#c4484b",
+      "glow": "clamp(0.25 + pa_indicador / 4 N, 0, 1)"
+     },
+     {
+      "change": "qa_indicador",
+      "when": "pa_indicador > 1.5 N",
+      "color": "#ff9d8f",
+      "glow": "clamp(0.25 + pa_indicador / 4 N, 0, 1)"
+     },
+     {
+      "change": "sensor_a_indicador",
+      "when": "pa_indicador > 0.05 N",
+      "color": "#ff5a4d",
+      "glow": "clamp(0.25 + pa_indicador / 4 N, 0, 1)"
+     },
+     {
+      "change": "qb_indicador",
+      "when": "pb_indicador > 0.05 N",
+      "color": "#c4484b",
+      "glow": "clamp(0.25 + pb_indicador / 4 N, 0, 1)"
+     },
+     {
+      "change": "qb_indicador",
+      "when": "pb_indicador > 1.5 N",
+      "color": "#ff9d8f",
+      "glow": "clamp(0.25 + pb_indicador / 4 N, 0, 1)"
+     },
+     {
+      "change": "sensor_b_indicador",
+      "when": "pb_indicador > 0.05 N",
+      "color": "#ff5a4d",
+      "glow": "clamp(0.25 + pb_indicador / 4 N, 0, 1)"
+     },
+     {
+      "change": "qa_medio",
+      "when": "pa_medio > 0.05 N",
+      "color": "#c4484b",
+      "glow": "clamp(0.25 + pa_medio / 4 N, 0, 1)"
+     },
+     {
+      "change": "qa_medio",
+      "when": "pa_medio > 1.5 N",
+      "color": "#ff9d8f",
+      "glow": "clamp(0.25 + pa_medio / 4 N, 0, 1)"
+     },
+     {
+      "change": "sensor_a_medio",
+      "when": "pa_medio > 0.05 N",
+      "color": "#ff5a4d",
+      "glow": "clamp(0.25 + pa_medio / 4 N, 0, 1)"
+     },
+     {
+      "change": "qb_medio",
+      "when": "pb_medio > 0.05 N",
+      "color": "#c4484b",
+      "glow": "clamp(0.25 + pb_medio / 4 N, 0, 1)"
+     },
+     {
+      "change": "qb_medio",
+      "when": "pb_medio > 1.5 N",
+      "color": "#ff9d8f",
+      "glow": "clamp(0.25 + pb_medio / 4 N, 0, 1)"
+     },
+     {
+      "change": "sensor_b_medio",
+      "when": "pb_medio > 0.05 N",
+      "color": "#ff5a4d",
+      "glow": "clamp(0.25 + pb_medio / 4 N, 0, 1)"
+     },
+     {
+      "change": "qa_anelar",
+      "when": "pa_anelar > 0.05 N",
+      "color": "#c4484b",
+      "glow": "clamp(0.25 + pa_anelar / 4 N, 0, 1)"
+     },
+     {
+      "change": "qa_anelar",
+      "when": "pa_anelar > 1.5 N",
+      "color": "#ff9d8f",
+      "glow": "clamp(0.25 + pa_anelar / 4 N, 0, 1)"
+     },
+     {
+      "change": "sensor_a_anelar",
+      "when": "pa_anelar > 0.05 N",
+      "color": "#ff5a4d",
+      "glow": "clamp(0.25 + pa_anelar / 4 N, 0, 1)"
+     },
+     {
+      "change": "qb_anelar",
+      "when": "pb_anelar > 0.05 N",
+      "color": "#c4484b",
+      "glow": "clamp(0.25 + pb_anelar / 4 N, 0, 1)"
+     },
+     {
+      "change": "qb_anelar",
+      "when": "pb_anelar > 1.5 N",
+      "color": "#ff9d8f",
+      "glow": "clamp(0.25 + pb_anelar / 4 N, 0, 1)"
+     },
+     {
+      "change": "sensor_b_anelar",
+      "when": "pb_anelar > 0.05 N",
+      "color": "#ff5a4d",
+      "glow": "clamp(0.25 + pb_anelar / 4 N, 0, 1)"
+     },
+     {
+      "change": "qa_mindinho",
+      "when": "pa_mindinho > 0.05 N",
+      "color": "#c4484b",
+      "glow": "clamp(0.25 + pa_mindinho / 4 N, 0, 1)"
+     },
+     {
+      "change": "qa_mindinho",
+      "when": "pa_mindinho > 1.5 N",
+      "color": "#ff9d8f",
+      "glow": "clamp(0.25 + pa_mindinho / 4 N, 0, 1)"
+     },
+     {
+      "change": "sensor_a_mindinho",
+      "when": "pa_mindinho > 0.05 N",
+      "color": "#ff5a4d",
+      "glow": "clamp(0.25 + pa_mindinho / 4 N, 0, 1)"
+     },
+     {
+      "change": "qb_mindinho",
+      "when": "pb_mindinho > 0.05 N",
+      "color": "#c4484b",
+      "glow": "clamp(0.25 + pb_mindinho / 4 N, 0, 1)"
+     },
+     {
+      "change": "qb_mindinho",
+      "when": "pb_mindinho > 1.5 N",
+      "color": "#ff9d8f",
+      "glow": "clamp(0.25 + pb_mindinho / 4 N, 0, 1)"
+     },
+     {
+      "change": "sensor_b_mindinho",
+      "when": "pb_mindinho > 0.05 N",
+      "color": "#ff5a4d",
+      "glow": "clamp(0.25 + pb_mindinho / 4 N, 0, 1)"
+     },
+     {
+      "change": "led_d3",
+      "glow": 1,
+      "color": "#34ff6a"
+     },
+     {
+      "change": "led_d4",
+      "when": "mod(time, 1 s) < 0.15 s",
+      "glow": 1,
+      "color": "#3d8bff"
+     },
+     {
+      "change": "led_d5",
+      "when": "com * (mod(time, 0.5 s) < 0.2 s)",
+      "glow": 1,
+      "color": "#ffd21f"
+     }
+    ]
+   },
+   "camera": {
+    "from": [
+     "12 deg",
+     "9 deg"
+    ],
+    "at": [
+     "-55 mm",
+     0,
+     "176 mm"
+    ],
+    "span": "410 mm"
+   },
+   "steps": [
+    {
+     "t": "0.8 s",
+     "for": "3 s",
+     "push": [
+      "sensor_a_medio",
+      "-7.2 mm",
+      "7.2 mm",
+      "151.8 mm"
+     ],
+     "force": [
+      0,
+      "3 N",
+      0
+     ],
+     "ramp": "0.4 s",
+     "button": "Tocar na ponta"
+    },
+    {
+     "t": "5 s",
+     "for": "3 s",
+     "push": [
+      "sensor_b_indicador",
+      "-19.5 mm",
+      "0.2 mm",
+      "76.5 mm"
+     ],
+     "force": [
+      0,
+      "4 N",
+      0
+     ],
+     "ramp": "0.4 s",
+     "button": "Tocar na palma"
+    },
+    {
+     "t": "9.5 s",
+     "for": "3 s",
+     "push": [
+      "sensor_b_polegar",
+      "-24.1 mm",
+      "26.3 mm",
+      "30.3 mm"
+     ],
+     "force": [
+      0,
+      "4 N",
+      0
+     ],
+     "ramp": "0.4 s",
+     "button": "Tocar no polegar"
+    }
+   ]
+  },
+  {
+   "title": "Ciclo de 1 ms",
+   "duration": "16 s",
+   "expect": [],
+   "inputs": [],
+   "design": {
+    "at": [
+     0,
+     0,
+     "105 mm"
+    ],
+    "turn": [
+     0,
+     0,
+     0
+    ],
+    "fixed": true,
+    "hollow": [
+     "polegar_proximal"
+    ],
+    "standIns": {
+     "polegar_base": [],
+     "membrana_0": [],
+     "membrana_1": [],
+     "membrana_2": [],
+     "membrana_3": [],
+     "membrana_4": [],
+     "membrana_5": [],
+     "prega_0": [],
+     "prega_1": [],
+     "prega_2": [],
+     "prega_3": [],
+     "anel_polegar_0": [],
+     "anel_polegar_1": [],
+     "anel_polegar_2": [],
+     "anel_polegar_3": [],
+     "anel_indicador_0": [],
+     "anel_indicador_1": [],
+     "anel_indicador_2": [],
+     "anel_indicador_3": [],
+     "dobra_indicador_0": [],
+     "dobra_indicador_1": [],
+     "dobra_indicador_2": [],
+     "dobra_indicador_3": [],
+     "anel_medio_0": [],
+     "anel_medio_1": [],
+     "anel_medio_2": [],
+     "anel_medio_3": [],
+     "dobra_medio_0": [],
+     "dobra_medio_1": [],
+     "dobra_medio_2": [],
+     "dobra_medio_3": [],
+     "anel_anelar_0": [],
+     "anel_anelar_1": [],
+     "anel_anelar_2": [],
+     "anel_anelar_3": [],
+     "dobra_anelar_0": [],
+     "dobra_anelar_1": [],
+     "dobra_anelar_2": [],
+     "dobra_anelar_3": [],
+     "anel_mindinho_0": [],
+     "anel_mindinho_1": [],
+     "anel_mindinho_2": [],
+     "anel_mindinho_3": [],
+     "dobra_mindinho_0": [],
+     "dobra_mindinho_1": [],
+     "dobra_mindinho_2": [],
+     "dobra_mindinho_3": [],
+     "chapa": [],
+     "tela": [],
+     "tela_icones": [],
+     "botao": [],
+     "parafusos": [],
+     "malha": [],
+     "colar": [],
+     "acoplamento": [],
+     "esferas": [],
+     "bossa_lateral": [],
+     "botao_lateral": [],
+     "junta_polegar": [],
+     "junta_indicador": [],
+     "junta_medio": [],
+     "junta_anelar": [],
+     "junta_mindinho": [],
+     "central_placa": [],
+     "central_pretos": [],
+     "central_chips": [],
+     "central_metal": [],
+     "central_ouro": [],
+     "central_travas": [],
+     "central_conectores": [],
+     "central_letras": [],
+     "central_capa_bat": [],
+     "led_d3": [],
+     "led_d4": [],
+     "led_d5": [],
+     "led_d6": [],
+     "central_ilhas": [],
+     "central_serigrafia": [],
+     "central_trilhas": [],
+     "eletrodos_a_indicador": [],
+     "eletrodos_b_indicador": [],
+     "eletrodos_a_medio": [],
+     "eletrodos_b_medio": [],
+     "eletrodos_a_anelar": [],
+     "eletrodos_b_anelar": [],
+     "eletrodos_a_mindinho": [],
+     "eletrodos_b_mindinho": [],
+     "eletrodos_a_polegar": [],
+     "eletrodos_b_polegar": [],
+     "reforcos": [],
+     "espuma_indicador": [],
+     "espuma_medio": [],
+     "espuma_anelar": [],
+     "espuma_mindinho": [],
+     "espuma_polegar": [],
+     "espumas_central": [],
+     "fita_indicador_distal": [],
+     "fita_indicador_proximal": [],
+     "fita_indicador_palma": [],
+     "fita_medio_distal": [],
+     "fita_medio_proximal": [],
+     "fita_medio_palma": [],
+     "fita_anelar_distal": [],
+     "fita_anelar_proximal": [],
+     "fita_anelar_palma": [],
+     "fita_mindinho_distal": [],
+     "fita_mindinho_proximal": [],
+     "fita_mindinho_palma": [],
+     "fita_polegar_distal": [],
+     "fita_polegar_raiz": [],
+     "fita_polegar_palma": [],
+     "fita_polegar_proximal": [],
+     "cobre_indicador_distal": [],
+     "cobre_indicador_proximal": [],
+     "cobre_base": [],
+     "cobre_medio_distal": [],
+     "cobre_medio_proximal": [],
+     "cobre_anelar_distal": [],
+     "cobre_anelar_proximal": [],
+     "cobre_mindinho_distal": [],
+     "cobre_mindinho_proximal": [],
+     "cobre_polegar_distal": [],
+     "cobre_polegar_base": [],
+     "cobre_polegar_proximal": [],
+     "no_flex": [],
+     "no_cobre": [],
+     "no_cobre_polegar": [],
+     "no_ilhas": [],
+     "no_serigrafia": [],
+     "no_chips": [],
+     "no_metal": [],
+     "no_letras": [],
+     "laco_a_indicador_0": [],
+     "laco_a_indicador_1": [],
+     "laco_a_indicador_2": [],
+     "laco_a_indicador_3": [],
+     "laco_a_indicador_4": [],
+     "laco_a_indicador_5": [],
+     "laco_a_indicador_6": [],
+     "laco_a_indicador_7": [],
+     "laco_a_indicador_8": [],
+     "laco_a_indicador_9": [],
+     "laco_a_indicador_10": [],
+     "laco_a_indicador_11": [],
+     "laco_cauda_indicador_0": [],
+     "laco_cauda_indicador_1": [],
+     "laco_cauda_indicador_2": [],
+     "laco_cauda_indicador_3": [],
+     "laco_cauda_indicador_4": [],
+     "laco_cauda_indicador_5": [],
+     "laco_cauda_indicador_6": [],
+     "laco_cauda_indicador_7": [],
+     "laco_cauda_indicador_8": [],
+     "laco_cauda_indicador_9": [],
+     "laco_cauda_indicador_10": [],
+     "laco_cauda_indicador_11": [],
+     "laco_b_indicador_0": [],
+     "laco_b_indicador_1": [],
+     "laco_b_indicador_2": [],
+     "laco_b_indicador_3": [],
+     "laco_b_indicador_4": [],
+     "laco_b_indicador_5": [],
+     "laco_b_indicador_6": [],
+     "laco_b_indicador_7": [],
+     "laco_b_indicador_8": [],
+     "laco_b_indicador_9": [],
+     "laco_b_indicador_10": [],
+     "laco_b_indicador_11": [],
+     "laco_a_medio_0": [],
+     "laco_a_medio_1": [],
+     "laco_a_medio_2": [],
+     "laco_a_medio_3": [],
+     "laco_a_medio_4": [],
+     "laco_a_medio_5": [],
+     "laco_a_medio_6": [],
+     "laco_a_medio_7": [],
+     "laco_a_medio_8": [],
+     "laco_a_medio_9": [],
+     "laco_a_medio_10": [],
+     "laco_a_medio_11": [],
+     "laco_cauda_medio_0": [],
+     "laco_cauda_medio_1": [],
+     "laco_cauda_medio_2": [],
+     "laco_cauda_medio_3": [],
+     "laco_cauda_medio_4": [],
+     "laco_cauda_medio_5": [],
+     "laco_cauda_medio_6": [],
+     "laco_cauda_medio_7": [],
+     "laco_cauda_medio_8": [],
+     "laco_cauda_medio_9": [],
+     "laco_cauda_medio_10": [],
+     "laco_cauda_medio_11": [],
+     "laco_b_medio_0": [],
+     "laco_b_medio_1": [],
+     "laco_b_medio_2": [],
+     "laco_b_medio_3": [],
+     "laco_b_medio_4": [],
+     "laco_b_medio_5": [],
+     "laco_b_medio_6": [],
+     "laco_b_medio_7": [],
+     "laco_b_medio_8": [],
+     "laco_b_medio_9": [],
+     "laco_b_medio_10": [],
+     "laco_b_medio_11": [],
+     "laco_a_anelar_0": [],
+     "laco_a_anelar_1": [],
+     "laco_a_anelar_2": [],
+     "laco_a_anelar_3": [],
+     "laco_a_anelar_4": [],
+     "laco_a_anelar_5": [],
+     "laco_a_anelar_6": [],
+     "laco_a_anelar_7": [],
+     "laco_a_anelar_8": [],
+     "laco_a_anelar_9": [],
+     "laco_a_anelar_10": [],
+     "laco_a_anelar_11": [],
+     "laco_cauda_anelar_0": [],
+     "laco_cauda_anelar_1": [],
+     "laco_cauda_anelar_2": [],
+     "laco_cauda_anelar_3": [],
+     "laco_cauda_anelar_4": [],
+     "laco_cauda_anelar_5": [],
+     "laco_cauda_anelar_6": [],
+     "laco_cauda_anelar_7": [],
+     "laco_cauda_anelar_8": [],
+     "laco_cauda_anelar_9": [],
+     "laco_cauda_anelar_10": [],
+     "laco_cauda_anelar_11": [],
+     "laco_b_anelar_0": [],
+     "laco_b_anelar_1": [],
+     "laco_b_anelar_2": [],
+     "laco_b_anelar_3": [],
+     "laco_b_anelar_4": [],
+     "laco_b_anelar_5": [],
+     "laco_b_anelar_6": [],
+     "laco_b_anelar_7": [],
+     "laco_b_anelar_8": [],
+     "laco_b_anelar_9": [],
+     "laco_b_anelar_10": [],
+     "laco_b_anelar_11": [],
+     "laco_a_mindinho_0": [],
+     "laco_a_mindinho_1": [],
+     "laco_a_mindinho_2": [],
+     "laco_a_mindinho_3": [],
+     "laco_a_mindinho_4": [],
+     "laco_a_mindinho_5": [],
+     "laco_a_mindinho_6": [],
+     "laco_a_mindinho_7": [],
+     "laco_a_mindinho_8": [],
+     "laco_a_mindinho_9": [],
+     "laco_a_mindinho_10": [],
+     "laco_a_mindinho_11": [],
+     "laco_cauda_mindinho_0": [],
+     "laco_cauda_mindinho_1": [],
+     "laco_cauda_mindinho_2": [],
+     "laco_cauda_mindinho_3": [],
+     "laco_cauda_mindinho_4": [],
+     "laco_cauda_mindinho_5": [],
+     "laco_cauda_mindinho_6": [],
+     "laco_cauda_mindinho_7": [],
+     "laco_cauda_mindinho_8": [],
+     "laco_cauda_mindinho_9": [],
+     "laco_cauda_mindinho_10": [],
+     "laco_cauda_mindinho_11": [],
+     "laco_b_mindinho_0": [],
+     "laco_b_mindinho_1": [],
+     "laco_b_mindinho_2": [],
+     "laco_b_mindinho_3": [],
+     "laco_b_mindinho_4": [],
+     "laco_b_mindinho_5": [],
+     "laco_b_mindinho_6": [],
+     "laco_b_mindinho_7": [],
+     "laco_b_mindinho_8": [],
+     "laco_b_mindinho_9": [],
+     "laco_b_mindinho_10": [],
+     "laco_b_mindinho_11": [],
+     "laco_a_polegar_0": [],
+     "laco_a_polegar_1": [],
+     "laco_a_polegar_2": [],
+     "laco_a_polegar_3": [],
+     "laco_a_polegar_4": [],
+     "laco_a_polegar_5": [],
+     "laco_a_polegar_6": [],
+     "laco_a_polegar_7": [],
+     "laco_a_polegar_8": [],
+     "laco_a_polegar_9": [],
+     "laco_a_polegar_10": [],
+     "laco_a_polegar_11": [],
+     "laco_cauda_polegar_0": [],
+     "laco_cauda_polegar_1": [],
+     "laco_cauda_polegar_2": [],
+     "laco_cauda_polegar_3": [],
+     "laco_cauda_polegar_4": [],
+     "laco_cauda_polegar_5": [],
+     "laco_cauda_polegar_6": [],
+     "laco_cauda_polegar_7": [],
+     "laco_cauda_polegar_8": [],
+     "laco_cauda_polegar_9": [],
+     "laco_cauda_polegar_10": [],
+     "laco_cauda_polegar_11": [],
+     "laco_b_polegar_0": [],
+     "laco_b_polegar_1": [],
+     "laco_b_polegar_2": [],
+     "laco_b_polegar_3": [],
+     "laco_b_polegar_4": [],
+     "laco_b_polegar_5": [],
+     "laco_b_polegar_6": [],
+     "laco_b_polegar_7": [],
+     "laco_b_polegar_8": [],
+     "laco_b_polegar_9": [],
+     "laco_b_polegar_10": [],
+     "laco_b_polegar_11": [],
+     "laco_r_polegar_0": [],
+     "laco_r_polegar_1": [],
+     "laco_r_polegar_2": [],
+     "laco_r_polegar_3": [],
+     "laco_r_polegar_4": [],
+     "laco_r_polegar_5": [],
+     "laco_r_polegar_6": [],
+     "laco_r_polegar_7": [],
+     "laco_r_polegar_8": [],
+     "laco_r_polegar_9": [],
+     "laco_r_polegar_10": [],
+     "laco_r_polegar_11": [],
+     "base": [
+      {
+       "box": [
+        "9 mm",
+        "19.7 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-33.5 mm",
+        "12.3 mm",
+        "10.1 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "20.1 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-33.5 mm",
+        "12.6 mm",
+        "20.1 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "25.2 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-33.5 mm",
+        "10.3 mm",
+        "30.2 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "31.5 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-33.5 mm",
+        "9.9 mm",
+        "40.3 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "26.5 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-33.5 mm",
+        "6.6 mm",
+        "50.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "19.6 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-33.5 mm",
+        "-12.7 mm",
+        "60.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "18.4 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-33.5 mm",
+        "-13.9 mm",
+        "70.7 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "23.2 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-33.5 mm",
+        "-16.4 mm",
+        "80.8 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "41.6 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-24.5 mm",
+        "2.2 mm",
+        "10.1 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "46.1 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-24.5 mm",
+        "1.6 mm",
+        "20.1 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "49.1 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-24.5 mm",
+        "0.8 mm",
+        "30.2 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "51.5 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-24.5 mm",
+        "0.4 mm",
+        "40.3 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "50.5 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-24.5 mm",
+        "-1.9 mm",
+        "50.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "33.7 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-24.5 mm",
+        "-11.7 mm",
+        "60.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "29.4 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-24.5 mm",
+        "-15.2 mm",
+        "70.7 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "34.1 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-24.5 mm",
+        "-17.1 mm",
+        "80.8 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "24.8 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-24.5 mm",
+        "-16.7 mm",
+        "90.8 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "18.2 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-24.5 mm",
+        "-18.1 mm",
+        "101 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "46.9 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-15.5 mm",
+        "-0.7 mm",
+        "10.1 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "47.2 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-15.5 mm",
+        "-0.7 mm",
+        "20.1 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "48.9 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-15.5 mm",
+        "-1.2 mm",
+        "30.2 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "51.1 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-15.5 mm",
+        "-1.3 mm",
+        "40.3 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "48.2 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-15.5 mm",
+        "-4.9 mm",
+        "50.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "35.7 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-15.5 mm",
+        "-12.2 mm",
+        "60.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "30.8 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-15.5 mm",
+        "-14.4 mm",
+        "70.7 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "34.9 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-15.5 mm",
+        "-16.1 mm",
+        "80.8 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "29.2 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-15.5 mm",
+        "-13.6 mm",
+        "90.8 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "17.8 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-15.5 mm",
+        "-17.1 mm",
+        "101 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "56.6 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-6.5 mm",
+        "1 mm",
+        "10.1 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "52.9 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-6.5 mm",
+        "1.4 mm",
+        "20.1 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "47.2 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-6.5 mm",
+        "-2.4 mm",
+        "30.2 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "43.6 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-6.5 mm",
+        "-5.4 mm",
+        "40.3 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "38.1 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-6.5 mm",
+        "-10.1 mm",
+        "50.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "34.5 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-6.5 mm",
+        "-13.1 mm",
+        "60.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "31.4 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-6.5 mm",
+        "-14.5 mm",
+        "70.7 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "36.1 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-6.5 mm",
+        "-15.8 mm",
+        "80.8 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "33.3 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-6.5 mm",
+        "-15.2 mm",
+        "90.8 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "23.5 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "-6.5 mm",
+        "-17.9 mm",
+        "101 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "58.6 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "2.5 mm",
+        "1 mm",
+        "10.1 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "51 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "2.5 mm",
+        "1.1 mm",
+        "20.1 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "44.2 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "2.5 mm",
+        "-2.9 mm",
+        "30.2 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "37 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "2.5 mm",
+        "-7.7 mm",
+        "40.3 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "34.2 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "2.5 mm",
+        "-10.6 mm",
+        "50.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "32.7 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "2.5 mm",
+        "-12.5 mm",
+        "60.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "31.3 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "2.5 mm",
+        "-14 mm",
+        "70.7 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "36.8 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "2.5 mm",
+        "-15.4 mm",
+        "80.8 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "32.6 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "2.5 mm",
+        "-14.6 mm",
+        "90.8 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "23.3 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "2.5 mm",
+        "-17.2 mm",
+        "101 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "57.1 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "11.5 mm",
+        "0.9 mm",
+        "10.1 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "48.4 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "11.5 mm",
+        "0.6 mm",
+        "20.1 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "38.1 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "11.5 mm",
+        "-4.6 mm",
+        "30.2 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "33.2 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "11.5 mm",
+        "-7.7 mm",
+        "40.3 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "32.6 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "11.5 mm",
+        "-9.2 mm",
+        "50.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "31.1 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "11.5 mm",
+        "-11.1 mm",
+        "60.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "30.7 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "11.5 mm",
+        "-12.5 mm",
+        "70.7 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "34.7 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "11.5 mm",
+        "-13.5 mm",
+        "80.8 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "29.6 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "11.5 mm",
+        "-12.6 mm",
+        "90.8 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "20.3 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "11.5 mm",
+        "-15.2 mm",
+        "101 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "51.2 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "20.5 mm",
+        "1 mm",
+        "10.1 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "43.2 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "20.5 mm",
+        "-0.6 mm",
+        "20.1 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "35.2 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "20.5 mm",
+        "-5.2 mm",
+        "30.2 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "34.5 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "20.5 mm",
+        "-6.4 mm",
+        "40.3 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "34.9 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "20.5 mm",
+        "-7.2 mm",
+        "50.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "33.8 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "20.5 mm",
+        "-9 mm",
+        "60.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "32.5 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "20.5 mm",
+        "-10.9 mm",
+        "70.7 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "35.9 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "20.5 mm",
+        "-12.9 mm",
+        "80.8 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "28.5 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "20.5 mm",
+        "-12.1 mm",
+        "90.8 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "19.7 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "20.5 mm",
+        "-14.5 mm",
+        "101 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "39.6 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "29.5 mm",
+        "0.8 mm",
+        "10.1 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "33.4 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "29.5 mm",
+        "-2.6 mm",
+        "20.1 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "32.7 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "29.5 mm",
+        "-4.2 mm",
+        "30.2 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "33.6 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "29.5 mm",
+        "-4.7 mm",
+        "40.3 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "34.3 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "29.5 mm",
+        "-5.5 mm",
+        "50.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "33.5 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "29.5 mm",
+        "-6.9 mm",
+        "60.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "33.4 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "29.5 mm",
+        "-9.2 mm",
+        "70.7 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "29.3 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "29.5 mm",
+        "-8.1 mm",
+        "80.8 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "25.3 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "29.5 mm",
+        "-11.8 mm",
+        "90.8 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "19.8 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "38.5 mm",
+        "-3 mm",
+        "20.1 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "22.6 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "38.5 mm",
+        "-3.5 mm",
+        "30.2 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "24.2 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "38.5 mm",
+        "-4.3 mm",
+        "40.3 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "26.2 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "38.5 mm",
+        "-5.1 mm",
+        "50.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "27.2 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "38.5 mm",
+        "-6.4 mm",
+        "60.5 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "29.9 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "38.5 mm",
+        "-9.1 mm",
+        "70.7 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "22 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "38.5 mm",
+        "-7 mm",
+        "80.8 mm"
+       ]
+      },
+      {
+       "box": [
+        "9 mm",
+        "17.8 mm",
+        "10.1 mm"
+       ],
+       "at": [
+        "38.5 mm",
+        "-8.1 mm",
+        "90.8 mm"
+       ]
+      }
+     ]
+    },
+    "flexible": [
+     "cobre_anelar_distal",
+     "cobre_anelar_proximal",
+     "cobre_base",
+     "cobre_indicador_distal",
+     "cobre_indicador_proximal",
+     "cobre_medio_distal",
+     "cobre_medio_proximal",
+     "cobre_mindinho_distal",
+     "cobre_mindinho_proximal",
+     "cobre_polegar_base",
+     "cobre_polegar_distal",
+     "cobre_polegar_proximal",
+     "eletrodos_a_anelar",
+     "eletrodos_a_indicador",
+     "eletrodos_a_medio",
+     "eletrodos_a_mindinho",
+     "eletrodos_a_polegar",
+     "eletrodos_b_anelar",
+     "eletrodos_b_indicador",
+     "eletrodos_b_medio",
+     "eletrodos_b_mindinho",
+     "eletrodos_b_polegar",
+     "fita_anelar_distal",
+     "fita_anelar_palma",
+     "fita_anelar_proximal",
+     "fita_indicador_distal",
+     "fita_indicador_palma",
+     "fita_indicador_proximal",
+     "fita_medio_distal",
+     "fita_medio_palma",
+     "fita_medio_proximal",
+     "fita_mindinho_distal",
+     "fita_mindinho_palma",
+     "fita_mindinho_proximal",
+     "fita_polegar_distal",
+     "fita_polegar_palma",
+     "fita_polegar_proximal",
+     "fita_polegar_raiz",
+     "sensor_a_anelar",
+     "sensor_a_indicador",
+     "sensor_a_medio",
+     "sensor_a_mindinho",
+     "sensor_a_polegar",
+     "sensor_b_anelar",
+     "sensor_b_indicador",
+     "sensor_b_medio",
+     "sensor_b_mindinho",
+     "sensor_b_polegar"
+    ]
+   },
+   "props": {
+    "suporte": {
+     "fixed": true,
+     "material": "Aluminum",
+     "shapes": [
+      {
+       "tube": [
+        [
+         0,
+         "1 mm",
+         "86 mm"
+        ],
+        [
+         0,
+         "1 mm",
+         "45 mm"
+        ],
+        [
+         0,
+         "1 mm",
+         "9 mm"
+        ]
+       ],
+       "d": [
+        "42 mm",
+        "54 mm",
+        "66 mm"
+       ],
+       "color": "#1c1e21",
+       "finish": "gloss"
+      },
+      {
+       "cylinder": [
+        "130 mm",
+        "10 mm"
+       ],
+       "at": [
+        0,
+        "1 mm",
+        "5 mm"
+       ],
+       "color": "#c4c8cc",
+       "finish": "metal"
+      }
+     ]
+    },
+    "lata": null,
+    "cabo": null,
+    "dados_polegar": null,
+    "dados_indicador": null,
+    "dados_medio": null,
+    "dados_anelar": null,
+    "dados_mindinho": null,
+    "monitor": {
+     "fixed": true,
+     "material": "ABS",
+     "at": [
+      "200 mm",
+      "40 mm",
+      "150 mm"
+     ],
+     "turn": [
+      "78 deg",
+      0,
+      0
+     ],
+     "shapes": [
+      {
+       "box": [
+        "210 mm",
+        "132 mm",
+        "9 mm"
+       ],
+       "round": "3 mm",
+       "color": "#101216"
+      },
+      {
+       "box": [
+        "202 mm",
+        "124 mm",
+        "0.6 mm"
+       ],
+       "at": [
+        0,
+        0,
+        "4.6 mm"
+       ],
+       "color": "#1b2027"
+      },
+      {
+       "box": [
+        "60 mm",
+        "9 mm",
+        "0.4 mm"
+       ],
+       "at": [
+        "-66 mm",
+        "52 mm",
+        "5 mm"
+       ],
+       "color": "#1b2027",
+       "text": "Pressão",
+       "ink": "#e8edf2"
+      },
+      {
+       "box": [
+        "26 mm",
+        "8 mm",
+        "0.4 mm"
+       ],
+       "at": [
+        "-84 mm",
+        "24 mm",
+        "5 mm"
+       ],
+       "color": "#1b2027",
+       "text": "Ponta",
+       "ink": "#b9c3cd"
+      },
+      {
+       "box": [
+        "26 mm",
+        "8 mm",
+        "0.4 mm"
+       ],
+       "at": [
+        "-84 mm",
+        "-10 mm",
+        "5 mm"
+       ],
+       "color": "#1b2027",
+       "text": "Palma",
+       "ink": "#b9c3cd"
+      },
+      {
+       "box": [
+        "30 mm",
+        "7 mm",
+        "0.4 mm"
+       ],
+       "at": [
+        "-50 mm",
+        "-32.5 mm",
+        "5 mm"
+       ],
+       "color": "#1b2027",
+       "text": "Polegar",
+       "ink": "#338ced"
+      },
+      {
+       "box": [
+        "30 mm",
+        "7 mm",
+        "0.4 mm"
+       ],
+       "at": [
+        "-17 mm",
+        "-32.5 mm",
+        "5 mm"
+       ],
+       "color": "#1b2027",
+       "text": "Indicador",
+       "ink": "#e76624"
+      },
+      {
+       "box": [
+        "30 mm",
+        "7 mm",
+        "0.4 mm"
+       ],
+       "at": [
+        "16 mm",
+        "-32.5 mm",
+        "5 mm"
+       ],
+       "color": "#1b2027",
+       "text": "Médio",
+       "ink": "#00a888"
+      },
+      {
+       "box": [
+        "30 mm",
+        "7 mm",
+        "0.4 mm"
+       ],
+       "at": [
+        "49 mm",
+        "-32.5 mm",
+        "5 mm"
+       ],
+       "color": "#1b2027",
+       "text": "Anelar",
+       "ink": "#d28e05"
+      },
+      {
+       "box": [
+        "30 mm",
+        "7 mm",
+        "0.4 mm"
+       ],
+       "at": [
+        "82 mm",
+        "-32.5 mm",
+        "5 mm"
+       ],
+       "color": "#1b2027",
+       "text": "Mindinho",
+       "ink": "#e24d8b"
+      }
+     ]
+    },
+    "pe": {
+     "fixed": true,
+     "material": "ABS",
+     "shapes": [
+      {
+       "cylinder": [
+        "16 mm",
+        "100 mm"
+       ],
+       "at": [
+        "200 mm",
+        "54 mm",
+        "50 mm"
+       ],
+       "color": "#23262b"
+      },
+      {
+       "box": [
+        "120 mm",
+        "80 mm",
+        "6 mm"
+       ],
+       "round": "2 mm",
+       "at": [
+        "200 mm",
+        "54 mm",
+        "3 mm"
+       ],
+       "color": "#23262b"
+      }
+     ]
+    },
+    "varre_polegar": {
+     "opacity": 0,
+     "fixed": true,
+     "shapes": [
+      {
+       "tube": [
+        [
+         "-107 mm",
+         "16.7 mm",
+         "195.6 mm"
+        ],
+        [
+         "-109.4 mm",
+         "19.1 mm",
+         "191.7 mm"
+        ],
+        [
+         "-112.5 mm",
+         "18.8 mm",
+         "187.6 mm"
+        ],
+        [
+         "-114.9 mm",
+         "16 mm",
+         "183.9 mm"
+        ],
+        [
+         "-115.7 mm",
+         "11.5 mm",
+         "181.6 mm"
+        ],
+        [
+         "-113.7 mm",
+         "7.5 mm",
+         "179.5 mm"
+        ],
+        [
+         "-110.1 mm",
+         "7 mm",
+         "175.8 mm"
+        ],
+        [
+         "-109.5 mm",
+         "6.6 mm",
+         "171.2 mm"
+        ],
+        [
+         "-113 mm",
+         "5.8 mm",
+         "167.6 mm"
+        ],
+        [
+         "-111.7 mm",
+         "5.6 mm",
+         "163.5 mm"
+        ],
+        [
+         "-106.7 mm",
+         "6.5 mm",
+         "163 mm"
+        ],
+        [
+         "-102.9 mm",
+         "6.9 mm",
+         "160.2 mm"
+        ],
+        [
+         "-104.1 mm",
+         "6.2 mm",
+         "155.3 mm"
+        ],
+        [
+         "-102.6 mm",
+         "6.1 mm",
+         "151 mm"
+        ],
+        [
+         "-97.9 mm",
+         "7.1 mm",
+         "152 mm"
+        ],
+        [
+         "-93 mm",
+         "8.2 mm",
+         "153.2 mm"
+        ]
+       ],
+       "d": "1.8 mm",
+       "flow": "60 mm/s",
+       "finish": "glow",
+       "color": "#338ced",
+       "ghost": true,
+       "grain": "3 mm"
+      },
+      {
+       "tube": [
+        [
+         "-26.7 mm",
+         "24.9 mm",
+         "124.9 mm"
+        ],
+        [
+         "-30.7 mm",
+         "25 mm",
+         "121.4 mm"
+        ],
+        [
+         "-34.9 mm",
+         "24.5 mm",
+         "118 mm"
+        ],
+        [
+         "-38.9 mm",
+         "22.9 mm",
+         "114.7 mm"
+        ],
+        [
+         "-42.4 mm",
+         "20.3 mm",
+         "111.6 mm"
+        ],
+        [
+         "-45.4 mm",
+         "16.2 mm",
+         "109.9 mm"
+        ],
+        [
+         "-48.8 mm",
+         "13.4 mm",
+         "112.1 mm"
+        ],
+        [
+         "-53.6 mm",
+         "12.7 mm",
+         "113 mm"
+        ],
+        [
+         "-57.9 mm",
+         "12.2 mm",
+         "114.6 mm"
+        ],
+        [
+         "-56.8 mm",
+         "13.1 mm",
+         "119.6 mm"
+        ],
+        [
+         "-61 mm",
+         "12.7 mm",
+         "121.5 mm"
+        ],
+        [
+         "-65.2 mm",
+         "12.3 mm",
+         "123.1 mm"
+        ],
+        [
+         "-64.1 mm",
+         "13.1 mm",
+         "128.1 mm"
+        ],
+        [
+         "-67.7 mm",
+         "13 mm",
+         "131.2 mm"
+        ],
+        [
+         "-72.9 mm",
+         "12.5 mm",
+         "132.8 mm"
+        ],
+        [
+         "-78 mm",
+         "12 mm",
+         "134.4 mm"
+        ]
+       ],
+       "d": "1.8 mm",
+       "flow": "60 mm/s",
+       "finish": "glow",
+       "color": "#338ced",
+       "ghost": true,
+       "grain": "3 mm"
+      }
+     ]
+    },
+    "varre_indicador": {
+     "opacity": 0,
+     "fixed": true,
+     "shapes": [
+      {
+       "tube": [
+        [
+         "-20.8 mm",
+         "2.3 mm",
+         "246.7 mm"
+        ],
+        [
+         "-18.3 mm",
+         "-1.1 mm",
+         "248.4 mm"
+        ],
+        [
+         "-18.2 mm",
+         "-5.3 mm",
+         "250.2 mm"
+        ],
+        [
+         "-19.7 mm",
+         "-9.4 mm",
+         "251.7 mm"
+        ],
+        [
+         "-23.1 mm",
+         "-12.2 mm",
+         "251.9 mm"
+        ],
+        [
+         "-25.5 mm",
+         "-14.5 mm",
+         "249.2 mm"
+        ],
+        [
+         "-25.3 mm",
+         "-17 mm",
+         "245.3 mm"
+        ],
+        [
+         "-24.9 mm",
+         "-20.8 mm",
+         "243.5 mm"
+        ],
+        [
+         "-24.5 mm",
+         "-25.3 mm",
+         "244.3 mm"
+        ],
+        [
+         "-24.2 mm",
+         "-27.7 mm",
+         "241.4 mm"
+        ],
+        [
+         "-24.1 mm",
+         "-26.1 mm",
+         "237.1 mm"
+        ],
+        [
+         "-23.9 mm",
+         "-26.8 mm",
+         "233.2 mm"
+        ],
+        [
+         "-23.4 mm",
+         "-31.2 mm",
+         "232.2 mm"
+        ],
+        [
+         "-23 mm",
+         "-34.1 mm",
+         "229.5 mm"
+        ],
+        [
+         "-23.2 mm",
+         "-31.1 mm",
+         "226.1 mm"
+        ],
+        [
+         "-23.4 mm",
+         "-28 mm",
+         "222.7 mm"
+        ]
+       ],
+       "d": "1.8 mm",
+       "flow": "60 mm/s",
+       "finish": "glow",
+       "color": "#e76624",
+       "ghost": true,
+       "grain": "3 mm"
+      },
+      {
+       "tube": [
+        [
+         "-28.5 mm",
+         "-2.3 mm",
+         "175.9 mm"
+        ],
+        [
+         "-32 mm",
+         "-6.1 mm",
+         "178.6 mm"
+        ],
+        [
+         "-33.2 mm",
+         "-9.1 mm",
+         "184.2 mm"
+        ],
+        [
+         "-34 mm",
+         "-11 mm",
+         "190.1 mm"
+        ],
+        [
+         "-34.2 mm",
+         "-9 mm",
+         "195.7 mm"
+        ],
+        [
+         "-34.8 mm",
+         "-3 mm",
+         "196.9 mm"
+        ],
+        [
+         "-34.8 mm",
+         "-4.1 mm",
+         "200.7 mm"
+        ],
+        [
+         "-34.2 mm",
+         "-10.1 mm",
+         "202.3 mm"
+        ],
+        [
+         "-34.6 mm",
+         "-7.6 mm",
+         "205.9 mm"
+        ],
+        [
+         "-35.2 mm",
+         "-2.6 mm",
+         "208.1 mm"
+        ],
+        [
+         "-34.6 mm",
+         "-7.8 mm",
+         "208.6 mm"
+        ],
+        [
+         "-33.9 mm",
+         "-13.4 mm",
+         "210.2 mm"
+        ],
+        [
+         "-31.2 mm",
+         "-18.7 mm",
+         "209.6 mm"
+        ],
+        [
+         "-30.6 mm",
+         "-22.9 mm",
+         "204.9 mm"
+        ],
+        [
+         "-30.2 mm",
+         "-27.1 mm",
+         "200.2 mm"
+        ],
+        [
+         "-28.8 mm",
+         "-32.5 mm",
+         "200.9 mm"
+        ]
+       ],
+       "d": "1.8 mm",
+       "flow": "60 mm/s",
+       "finish": "glow",
+       "color": "#e76624",
+       "ghost": true,
+       "grain": "3 mm"
+      }
+     ]
+    },
+    "varre_medio": {
+     "opacity": 0,
+     "fixed": true,
+     "shapes": [
+      {
+       "tube": [
+        [
+         "0.7 mm",
+         "2.3 mm",
+         "252.2 mm"
+        ],
+        [
+         "3.2 mm",
+         "-1.2 mm",
+         "253.6 mm"
+        ],
+        [
+         "3.8 mm",
+         "-5.3 mm",
+         "255.2 mm"
+        ],
+        [
+         "3.3 mm",
+         "-9.5 mm",
+         "256.7 mm"
+        ],
+        [
+         "0.9 mm",
+         "-13 mm",
+         "257.7 mm"
+        ],
+        [
+         "-2.7 mm",
+         "-15.4 mm",
+         "256.7 mm"
+        ],
+        [
+         "-3.6 mm",
+         "-17.7 mm",
+         "253.2 mm"
+        ],
+        [
+         "-3.2 mm",
+         "-20.3 mm",
+         "249.5 mm"
+        ],
+        [
+         "-2.6 mm",
+         "-24.5 mm",
+         "248.5 mm"
+        ],
+        [
+         "-2.1 mm",
+         "-28.6 mm",
+         "247.4 mm"
+        ],
+        [
+         "-2.3 mm",
+         "-27.1 mm",
+         "243.5 mm"
+        ],
+        [
+         "-2.5 mm",
+         "-25.8 mm",
+         "239.5 mm"
+        ],
+        [
+         "-2 mm",
+         "-29.5 mm",
+         "238.3 mm"
+        ],
+        [
+         "-1.5 mm",
+         "-33.1 mm",
+         "236.9 mm"
+        ],
+        [
+         "-1.8 mm",
+         "-31.1 mm",
+         "233.2 mm"
+        ],
+        [
+         "-2.1 mm",
+         "-28.5 mm",
+         "229.6 mm"
+        ]
+       ],
+       "d": "1.8 mm",
+       "flow": "60 mm/s",
+       "finish": "glow",
+       "color": "#00a888",
+       "ghost": true,
+       "grain": "3 mm"
+      },
+      {
+       "tube": [
+        [
+         "-9 mm",
+         "2.3 mm",
+         "190.2 mm"
+        ],
+        [
+         "-11.5 mm",
+         "1.3 mm",
+         "194.6 mm"
+        ],
+        [
+         "-15.3 mm",
+         "-0.4 mm",
+         "198 mm"
+        ],
+        [
+         "-15.9 mm",
+         "-0.8 mm",
+         "203 mm"
+        ],
+        [
+         "-16.3 mm",
+         "2.6 mm",
+         "207 mm"
+        ],
+        [
+         "-16.1 mm",
+         "1.1 mm",
+         "209.8 mm"
+        ],
+        [
+         "-15.5 mm",
+         "-2.8 mm",
+         "206.3 mm"
+        ],
+        [
+         "-14.9 mm",
+         "-6.8 mm",
+         "207.7 mm"
+        ],
+        [
+         "-15.2 mm",
+         "-4.7 mm",
+         "212.5 mm"
+        ],
+        [
+         "-14.9 mm",
+         "-6.1 mm",
+         "216.8 mm"
+        ],
+        [
+         "-14.3 mm",
+         "-10.3 mm",
+         "214.1 mm"
+        ],
+        [
+         "-13.6 mm",
+         "-14.9 mm",
+         "213.1 mm"
+        ],
+        [
+         "-11.2 mm",
+         "-19.6 mm",
+         "213.6 mm"
+        ],
+        [
+         "-10 mm",
+         "-24 mm",
+         "211.2 mm"
+        ],
+        [
+         "-9.9 mm",
+         "-27.5 mm",
+         "207.1 mm"
+        ],
+        [
+         "-8.5 mm",
+         "-32.1 mm",
+         "207.8 mm"
+        ]
+       ],
+       "d": "1.8 mm",
+       "flow": "60 mm/s",
+       "finish": "glow",
+       "color": "#00a888",
+       "ghost": true,
+       "grain": "3 mm"
+      }
+     ]
+    },
+    "varre_anelar": {
+     "opacity": 0,
+     "fixed": true,
+     "shapes": [
+      {
+       "tube": [
+        [
+         "21.9 mm",
+         "6.2 mm",
+         "250.4 mm"
+        ],
+        [
+         "24.6 mm",
+         "2.7 mm",
+         "251.4 mm"
+        ],
+        [
+         "25.3 mm",
+         "-1.6 mm",
+         "252.7 mm"
+        ],
+        [
+         "24.6 mm",
+         "-6 mm",
+         "254 mm"
+        ],
+        [
+         "21.9 mm",
+         "-9.4 mm",
+         "254.6 mm"
+        ],
+        [
+         "18.6 mm",
+         "-12 mm",
+         "253 mm"
+        ],
+        [
+         "18.3 mm",
+         "-14.6 mm",
+         "249.3 mm"
+        ],
+        [
+         "18.6 mm",
+         "-17.8 mm",
+         "246.1 mm"
+        ],
+        [
+         "19.2 mm",
+         "-22.3 mm",
+         "246.3 mm"
+        ],
+        [
+         "19.6 mm",
+         "-25.2 mm",
+         "243.8 mm"
+        ],
+        [
+         "19.1 mm",
+         "-23 mm",
+         "239.9 mm"
+        ],
+        [
+         "19 mm",
+         "-22.7 mm",
+         "236 mm"
+        ],
+        [
+         "19.5 mm",
+         "-27.1 mm",
+         "235 mm"
+        ],
+        [
+         "19.9 mm",
+         "-30.2 mm",
+         "232.7 mm"
+        ],
+        [
+         "19.4 mm",
+         "-27.2 mm",
+         "229.4 mm"
+        ],
+        [
+         "18.8 mm",
+         "-24.1 mm",
+         "226.1 mm"
+        ]
+       ],
+       "d": "1.8 mm",
+       "flow": "60 mm/s",
+       "finish": "glow",
+       "color": "#d28e05",
+       "ghost": true,
+       "grain": "3 mm"
+      },
+      {
+       "tube": [
+        [
+         "9.9 mm",
+         "3.6 mm",
+         "190.5 mm"
+        ],
+        [
+         "7.1 mm",
+         "1.9 mm",
+         "194.7 mm"
+        ],
+        [
+         "3.5 mm",
+         "-0.1 mm",
+         "198.2 mm"
+        ],
+        [
+         "2.8 mm",
+         "-1.5 mm",
+         "203.4 mm"
+        ],
+        [
+         "2.5 mm",
+         "2.5 mm",
+         "206.9 mm"
+        ],
+        [
+         "3 mm",
+         "1.3 mm",
+         "211.1 mm"
+        ],
+        [
+         "3.8 mm",
+         "-3.7 mm",
+         "209 mm"
+        ],
+        [
+         "4.6 mm",
+         "-7.3 mm",
+         "211.7 mm"
+        ],
+        [
+         "4.4 mm",
+         "-3.4 mm",
+         "215.1 mm"
+        ],
+        [
+         "4.9 mm",
+         "-4.3 mm",
+         "218.4 mm"
+        ],
+        [
+         "5.4 mm",
+         "-8.4 mm",
+         "214.9 mm"
+        ],
+        [
+         "6.8 mm",
+         "-13.5 mm",
+         "214.1 mm"
+        ],
+        [
+         "9.9 mm",
+         "-17.8 mm",
+         "213.6 mm"
+        ],
+        [
+         "9.6 mm",
+         "-21.6 mm",
+         "209.5 mm"
+        ],
+        [
+         "9.3 mm",
+         "-25.6 mm",
+         "205.7 mm"
+        ],
+        [
+         "12.1 mm",
+         "-29.8 mm",
+         "205.4 mm"
+        ]
+       ],
+       "d": "1.8 mm",
+       "flow": "60 mm/s",
+       "finish": "glow",
+       "color": "#d28e05",
+       "ghost": true,
+       "grain": "3 mm"
+      }
+     ]
+    },
+    "varre_mindinho": {
+     "opacity": 0,
+     "fixed": true,
+     "shapes": [
+      {
+       "tube": [
+        [
+         "28.5 mm",
+         "11.4 mm",
+         "231.2 mm"
+        ],
+        [
+         "26.6 mm",
+         "7.6 mm",
+         "232.6 mm"
+        ],
+        [
+         "27.4 mm",
+         "3.3 mm",
+         "233.7 mm"
+        ],
+        [
+         "30.1 mm",
+         "-0.3 mm",
+         "234.4 mm"
+        ],
+        [
+         "33.9 mm",
+         "-2.8 mm",
+         "234.1 mm"
+        ],
+        [
+         "37.4 mm",
+         "-4.9 mm",
+         "232.4 mm"
+        ],
+        [
+         "38 mm",
+         "-7.6 mm",
+         "228.7 mm"
+        ],
+        [
+         "38.5 mm",
+         "-11.1 mm",
+         "226.7 mm"
+        ],
+        [
+         "39.4 mm",
+         "-15 mm",
+         "228.9 mm"
+        ],
+        [
+         "39.9 mm",
+         "-18.2 mm",
+         "227.4 mm"
+        ],
+        [
+         "39.2 mm",
+         "-16.8 mm",
+         "223.2 mm"
+        ],
+        [
+         "38.9 mm",
+         "-17 mm",
+         "219.3 mm"
+        ],
+        [
+         "39.6 mm",
+         "-21.4 mm",
+         "218.6 mm"
+        ],
+        [
+         "40 mm",
+         "-24.6 mm",
+         "216.6 mm"
+        ],
+        [
+         "39.2 mm",
+         "-21.5 mm",
+         "213.6 mm"
+        ],
+        [
+         "38.2 mm",
+         "-18 mm",
+         "210.9 mm"
+        ]
+       ],
+       "d": "1.8 mm",
+       "flow": "60 mm/s",
+       "finish": "glow",
+       "color": "#e24d8b",
+       "ghost": true,
+       "grain": "3 mm"
+      },
+      {
+       "tube": [
+        [
+         "38.7 mm",
+         "5 mm",
+         "182.1 mm"
+        ],
+        [
+         "41.6 mm",
+         "5.4 mm",
+         "184.7 mm"
+        ],
+        [
+         "41.9 mm",
+         "7.2 mm",
+         "188 mm"
+        ],
+        [
+         "41.5 mm",
+         "10.6 mm",
+         "190.2 mm"
+        ],
+        [
+         "41.9 mm",
+         "10.3 mm",
+         "193.4 mm"
+        ],
+        [
+         "42.6 mm",
+         "6.4 mm",
+         "193.5 mm"
+        ],
+        [
+         "43.3 mm",
+         "2.6 mm",
+         "194.1 mm"
+        ],
+        [
+         "43.6 mm",
+         "2.6 mm",
+         "197.6 mm"
+        ],
+        [
+         "43.2 mm",
+         "6.2 mm",
+         "199.7 mm"
+        ],
+        [
+         "43.6 mm",
+         "5.9 mm",
+         "202.9 mm"
+        ],
+        [
+         "44.1 mm",
+         "2.1 mm",
+         "202.2 mm"
+        ],
+        [
+         "44.7 mm",
+         "-1.8 mm",
+         "201.3 mm"
+        ],
+        [
+         "44.5 mm",
+         "-5.6 mm",
+         "202.5 mm"
+        ],
+        [
+         "43.2 mm",
+         "-8.9 mm",
+         "204.3 mm"
+        ],
+        [
+         "45.4 mm",
+         "-11.7 mm",
+         "205.3 mm"
+        ],
+        [
+         "46.3 mm",
+         "-15.7 mm",
+         "204.8 mm"
+        ]
+       ],
+       "d": "1.8 mm",
+       "flow": "60 mm/s",
+       "finish": "glow",
+       "color": "#e24d8b",
+       "ghost": true,
+       "grain": "3 mm"
+      }
+     ]
+    },
+    "quadro_polegar": {
+     "opacity": 0,
+     "fixed": true,
+     "shapes": [
+      {
+       "tube": [
+        [
+         "-77.4 mm",
+         "7.9 mm",
+         "134.9 mm"
+        ],
+        [
+         "-70.6 mm",
+         "8.6 mm",
+         "132.7 mm"
+        ],
+        [
+         "-64 mm",
+         "9.2 mm",
+         "130.2 mm"
+        ],
+        [
+         "-64.7 mm",
+         "8.2 mm",
+         "123.8 mm"
+        ],
+        [
+         "-58.8 mm",
+         "8.9 mm",
+         "122 mm"
+        ],
+        [
+         "-57.1 mm",
+         "8.4 mm",
+         "116.8 mm"
+        ],
+        [
+         "-53.4 mm",
+         "8.5 mm",
+         "113.3 mm"
+        ],
+        [
+         "-47.4 mm",
+         "8.7 mm",
+         "111.4 mm"
+        ],
+        [
+         "-43.5 mm",
+         "3.4 mm",
+         "110 mm"
+        ],
+        [
+         "-45.6 mm",
+         "-3.3 mm",
+         "110.8 mm"
+        ],
+        [
+         "-50.3 mm",
+         "-8.5 mm",
+         "111.5 mm"
+        ],
+        [
+         "-48 mm",
+         "-12.5 mm",
+         "112.4 mm"
+        ],
+        [
+         "-42.3 mm",
+         "-8.7 mm",
+         "113.2 mm"
+        ],
+        [
+         "-36.3 mm",
+         "-8.3 mm",
+         "114 mm"
+        ],
+        [
+         "-35.5 mm",
+         "-14.6 mm",
+         "114.9 mm"
+        ],
+        [
+         "-39.2 mm",
+         "-20.6 mm",
+         "115.6 mm"
+        ],
+        [
+         "-38 mm",
+         "-26.6 mm",
+         "116.5 mm"
+        ],
+        [
+         "-31.9 mm",
+         "-23.6 mm",
+         "117.3 mm"
+        ],
+        [
+         "-27 mm",
+         "-19.1 mm",
+         "118.1 mm"
+        ],
+        [
+         "-22.1 mm",
+         "-21.8 mm",
+         "119.7 mm"
+        ],
+        [
+         "-23.2 mm",
+         "-23.8 mm",
+         "126.4 mm"
+        ],
+        [
+         "-24.8 mm",
+         "-24.5 mm",
+         "133.3 mm"
+        ],
+        [
+         "-26.2 mm",
+         "-24.9 mm",
+         "140.3 mm"
+        ],
+        [
+         "-27.7 mm",
+         "-25.4 mm",
+         "147.3 mm"
+        ],
+        [
+         "-29.1 mm",
+         "-26 mm",
+         "154.3 mm"
+        ],
+        [
+         "-29.7 mm",
+         "-25.9 mm",
+         "161.5 mm"
+        ],
+        [
+         "-29.9 mm",
+         "-25.6 mm",
+         "168.6 mm"
+        ],
+        [
+         "-28.7 mm",
+         "-28.6 mm",
+         "174.1 mm"
+        ],
+        [
+         "-23.2 mm",
+         "-33.2 mm",
+         "174 mm"
+        ],
+        [
+         "-17.9 mm",
+         "-38 mm",
+         "173.4 mm"
+        ]
+       ],
+       "d": "2.6 mm",
+       "flow": "90 mm/s",
+       "finish": "glow",
+       "color": "#338ced",
+       "ghost": true,
+       "grain": "4 mm"
+      }
+     ]
+    },
+    "quadro_indicador": {
+     "opacity": 0,
+     "fixed": true,
+     "shapes": [
+      {
+       "tube": [
+        [
+         "-22 mm",
+         "-31.9 mm",
+         "199.2 mm"
+        ],
+        [
+         "-21.5 mm",
+         "-37.1 mm",
+         "201 mm"
+        ],
+        [
+         "-21.1 mm",
+         "-42.1 mm",
+         "203 mm"
+        ],
+        [
+         "-20.9 mm",
+         "-42.1 mm",
+         "198.9 mm"
+        ],
+        [
+         "-21.4 mm",
+         "-37 mm",
+         "197.9 mm"
+        ],
+        [
+         "-20.9 mm",
+         "-39.4 mm",
+         "194.2 mm"
+        ],
+        [
+         "-20.4 mm",
+         "-44.8 mm",
+         "194.4 mm"
+        ],
+        [
+         "-20 mm",
+         "-46.3 mm",
+         "190.1 mm"
+        ],
+        [
+         "-20.6 mm",
+         "-41.2 mm",
+         "190.6 mm"
+        ],
+        [
+         "-20.8 mm",
+         "-37.6 mm",
+         "187.1 mm"
+        ],
+        [
+         "-18.5 mm",
+         "-38.5 mm",
+         "182.4 mm"
+        ],
+        [
+         "-13.3 mm",
+         "-38.9 mm",
+         "183.3 mm"
+        ],
+        [
+         "-9 mm",
+         "-39.8 mm",
+         "186.9 mm"
+        ],
+        [
+         "-3.8 mm",
+         "-40.2 mm",
+         "187.7 mm"
+        ],
+        [
+         "-1.3 mm",
+         "-37.8 mm",
+         "183.8 mm"
+        ],
+        [
+         "-1.2 mm",
+         "-37 mm",
+         "178.3 mm"
+        ]
+       ],
+       "d": "2.6 mm",
+       "flow": "90 mm/s",
+       "finish": "glow",
+       "color": "#e76624",
+       "ghost": true,
+       "grain": "4 mm"
+      }
+     ]
+    },
+    "quadro_medio": {
+     "opacity": 0,
+     "fixed": true,
+     "shapes": [
+      {
+       "tube": [
+        [
+         "-1.7 mm",
+         "-31.1 mm",
+         "205.8 mm"
+        ],
+        [
+         "-1.1 mm",
+         "-35.7 mm",
+         "208.9 mm"
+        ],
+        [
+         "-0.5 mm",
+         "-40.3 mm",
+         "211.8 mm"
+        ],
+        [
+         "-0.6 mm",
+         "-39.5 mm",
+         "207.8 mm"
+        ],
+        [
+         "-1.2 mm",
+         "-35 mm",
+         "205 mm"
+        ],
+        [
+         "-0.7 mm",
+         "-38.5 mm",
+         "202.6 mm"
+        ],
+        [
+         0,
+         "-44 mm",
+         "203 mm"
+        ],
+        [
+         "-0 mm",
+         "-43.7 mm",
+         "199.3 mm"
+        ],
+        [
+         "-0.8 mm",
+         "-38.3 mm",
+         "199.8 mm"
+        ],
+        [
+         "-2.4 mm",
+         "-36.7 mm",
+         "196 mm"
+        ],
+        [
+         "-5 mm",
+         "-40.2 mm",
+         "192.4 mm"
+        ],
+        [
+         "-2.4 mm",
+         "-41.9 mm",
+         "188.3 mm"
+        ],
+        [
+         "3.1 mm",
+         "-42.3 mm",
+         "189.3 mm"
+        ],
+        [
+         "7.6 mm",
+         "-39.6 mm",
+         "188.8 mm"
+        ],
+        [
+         "8.3 mm",
+         "-36.9 mm",
+         "184.1 mm"
+        ],
+        [
+         "8.3 mm",
+         "-36.1 mm",
+         "178.4 mm"
+        ]
+       ],
+       "d": "2.6 mm",
+       "flow": "90 mm/s",
+       "finish": "glow",
+       "color": "#00a888",
+       "ghost": true,
+       "grain": "4 mm"
+      }
+     ]
+    },
+    "quadro_anelar": {
+     "opacity": 0,
+     "fixed": true,
+     "shapes": [
+      {
+       "tube": [
+        [
+         "18.6 mm",
+         "-28.6 mm",
+         "202.6 mm"
+        ],
+        [
+         "19.3 mm",
+         "-33 mm",
+         "203.9 mm"
+        ],
+        [
+         "19.9 mm",
+         "-36.8 mm",
+         "206.3 mm"
+        ],
+        [
+         "20.2 mm",
+         "-39.7 mm",
+         "204.9 mm"
+        ],
+        [
+         "19.7 mm",
+         "-36.8 mm",
+         "202.7 mm"
+        ],
+        [
+         "19.2 mm",
+         "-32.9 mm",
+         "201 mm"
+        ],
+        [
+         "19.4 mm",
+         "-35.4 mm",
+         "198.3 mm"
+        ],
+        [
+         "20 mm",
+         "-39.8 mm",
+         "199 mm"
+        ],
+        [
+         "20.4 mm",
+         "-43.2 mm",
+         "196.7 mm"
+        ],
+        [
+         "19.9 mm",
+         "-40.6 mm",
+         "194.3 mm"
+        ],
+        [
+         "19.4 mm",
+         "-36.5 mm",
+         "194.7 mm"
+        ],
+        [
+         "17.8 mm",
+         "-34.7 mm",
+         "191.8 mm"
+        ],
+        [
+         "14.2 mm",
+         "-36.5 mm",
+         "190 mm"
+        ],
+        [
+         "15.1 mm",
+         "-37 mm",
+         "186.3 mm"
+        ],
+        [
+         "17.8 mm",
+         "-35.7 mm",
+         "183.1 mm"
+        ],
+        [
+         "17.8 mm",
+         "-35.2 mm",
+         "178.5 mm"
+        ]
+       ],
+       "d": "2.6 mm",
+       "flow": "90 mm/s",
+       "finish": "glow",
+       "color": "#d28e05",
+       "ghost": true,
+       "grain": "4 mm"
+      }
+     ]
+    },
+    "quadro_mindinho": {
+     "opacity": 0,
+     "fixed": true,
+     "shapes": [
+      {
+       "tube": [
+        [
+         "37.2 mm",
+         "-25.6 mm",
+         "188.3 mm"
+        ],
+        [
+         "38.1 mm",
+         "-30.1 mm",
+         "189 mm"
+        ],
+        [
+         "39 mm",
+         "-33.8 mm",
+         "191.8 mm"
+        ],
+        [
+         "39.5 mm",
+         "-37.2 mm",
+         "190.5 mm"
+        ],
+        [
+         "38.6 mm",
+         "-32.9 mm",
+         "189.7 mm"
+        ],
+        [
+         "37.9 mm",
+         "-29.3 mm",
+         "189.3 mm"
+        ],
+        [
+         "38.1 mm",
+         "-31.6 mm",
+         "186.5 mm"
+        ],
+        [
+         "39 mm",
+         "-35.5 mm",
+         "188.5 mm"
+        ],
+        [
+         "39.8 mm",
+         "-39.7 mm",
+         "189.1 mm"
+        ],
+        [
+         "39.5 mm",
+         "-39.4 mm",
+         "186.2 mm"
+        ],
+        [
+         "38.7 mm",
+         "-35.3 mm",
+         "186.3 mm"
+        ],
+        [
+         "37.8 mm",
+         "-33.6 mm",
+         "183.5 mm"
+        ],
+        [
+         "34.2 mm",
+         "-34.1 mm",
+         "183.2 mm"
+        ],
+        [
+         "30.5 mm",
+         "-35.5 mm",
+         "185.7 mm"
+        ],
+        [
+         "27.3 mm",
+         "-34.8 mm",
+         "183.3 mm"
+        ],
+        [
+         "27.3 mm",
+         "-34.3 mm",
+         "178.6 mm"
+        ]
+       ],
+       "d": "2.6 mm",
+       "flow": "90 mm/s",
+       "finish": "glow",
+       "color": "#e24d8b",
+       "ghost": true,
+       "grain": "4 mm"
+      }
+     ]
+    },
+    "sync": {
+     "opacity": 0,
+     "fixed": true,
+     "shapes": [
+      {
+       "tube": [
+        [
+         "-17.9 mm",
+         "-38 mm",
+         "173.4 mm"
+        ],
+        [
+         "-23.2 mm",
+         "-33.2 mm",
+         "174 mm"
+        ],
+        [
+         "-28.7 mm",
+         "-28.6 mm",
+         "174.1 mm"
+        ],
+        [
+         "-29.9 mm",
+         "-25.6 mm",
+         "168.6 mm"
+        ],
+        [
+         "-29.7 mm",
+         "-25.9 mm",
+         "161.5 mm"
+        ],
+        [
+         "-29.1 mm",
+         "-26 mm",
+         "154.3 mm"
+        ],
+        [
+         "-27.7 mm",
+         "-25.4 mm",
+         "147.3 mm"
+        ],
+        [
+         "-26.2 mm",
+         "-24.9 mm",
+         "140.3 mm"
+        ],
+        [
+         "-24.8 mm",
+         "-24.5 mm",
+         "133.3 mm"
+        ],
+        [
+         "-23.2 mm",
+         "-23.8 mm",
+         "126.4 mm"
+        ],
+        [
+         "-22.1 mm",
+         "-21.8 mm",
+         "119.7 mm"
+        ],
+        [
+         "-27 mm",
+         "-19.1 mm",
+         "118.1 mm"
+        ],
+        [
+         "-31.9 mm",
+         "-23.6 mm",
+         "117.3 mm"
+        ],
+        [
+         "-38 mm",
+         "-26.6 mm",
+         "116.5 mm"
+        ],
+        [
+         "-39.2 mm",
+         "-20.6 mm",
+         "115.6 mm"
+        ],
+        [
+         "-35.5 mm",
+         "-14.6 mm",
+         "114.9 mm"
+        ],
+        [
+         "-36.3 mm",
+         "-8.3 mm",
+         "114 mm"
+        ],
+        [
+         "-42.3 mm",
+         "-8.7 mm",
+         "113.2 mm"
+        ],
+        [
+         "-48 mm",
+         "-12.5 mm",
+         "112.4 mm"
+        ],
+        [
+         "-50.3 mm",
+         "-8.5 mm",
+         "111.5 mm"
+        ],
+        [
+         "-45.6 mm",
+         "-3.3 mm",
+         "110.8 mm"
+        ],
+        [
+         "-43.5 mm",
+         "3.4 mm",
+         "110 mm"
+        ],
+        [
+         "-47.4 mm",
+         "8.7 mm",
+         "111.4 mm"
+        ],
+        [
+         "-53.4 mm",
+         "8.5 mm",
+         "113.3 mm"
+        ],
+        [
+         "-57.1 mm",
+         "8.4 mm",
+         "116.8 mm"
+        ],
+        [
+         "-58.8 mm",
+         "8.9 mm",
+         "122 mm"
+        ],
+        [
+         "-64.7 mm",
+         "8.2 mm",
+         "123.8 mm"
+        ],
+        [
+         "-64 mm",
+         "9.2 mm",
+         "130.2 mm"
+        ],
+        [
+         "-70.6 mm",
+         "8.6 mm",
+         "132.7 mm"
+        ],
+        [
+         "-77.4 mm",
+         "7.9 mm",
+         "134.9 mm"
+        ]
+       ],
+       "d": "2.2 mm",
+       "flow": "160 mm/s",
+       "finish": "glow",
+       "color": "#ffffff",
+       "ghost": true,
+       "grain": "4 mm"
+      },
+      {
+       "tube": [
+        [
+         "-1.2 mm",
+         "-37 mm",
+         "178.3 mm"
+        ],
+        [
+         "-1.3 mm",
+         "-37.8 mm",
+         "183.8 mm"
+        ],
+        [
+         "-3.8 mm",
+         "-40.2 mm",
+         "187.7 mm"
+        ],
+        [
+         "-9 mm",
+         "-39.8 mm",
+         "186.9 mm"
+        ],
+        [
+         "-13.3 mm",
+         "-38.9 mm",
+         "183.3 mm"
+        ],
+        [
+         "-18.5 mm",
+         "-38.5 mm",
+         "182.4 mm"
+        ],
+        [
+         "-20.8 mm",
+         "-37.6 mm",
+         "187.1 mm"
+        ],
+        [
+         "-20.6 mm",
+         "-41.2 mm",
+         "190.6 mm"
+        ],
+        [
+         "-20 mm",
+         "-46.3 mm",
+         "190.1 mm"
+        ],
+        [
+         "-20.4 mm",
+         "-44.8 mm",
+         "194.4 mm"
+        ],
+        [
+         "-20.9 mm",
+         "-39.4 mm",
+         "194.2 mm"
+        ],
+        [
+         "-21.4 mm",
+         "-37 mm",
+         "197.9 mm"
+        ],
+        [
+         "-20.9 mm",
+         "-42.1 mm",
+         "198.9 mm"
+        ],
+        [
+         "-21.1 mm",
+         "-42.1 mm",
+         "203 mm"
+        ],
+        [
+         "-21.5 mm",
+         "-37.1 mm",
+         "201 mm"
+        ],
+        [
+         "-22 mm",
+         "-31.9 mm",
+         "199.2 mm"
+        ]
+       ],
+       "d": "2.2 mm",
+       "flow": "160 mm/s",
+       "finish": "glow",
+       "color": "#ffffff",
+       "ghost": true,
+       "grain": "4 mm"
+      },
+      {
+       "tube": [
+        [
+         "8.3 mm",
+         "-36.1 mm",
+         "178.4 mm"
+        ],
+        [
+         "8.3 mm",
+         "-36.9 mm",
+         "184.1 mm"
+        ],
+        [
+         "7.6 mm",
+         "-39.6 mm",
+         "188.8 mm"
+        ],
+        [
+         "3.1 mm",
+         "-42.3 mm",
+         "189.3 mm"
+        ],
+        [
+         "-2.4 mm",
+         "-41.9 mm",
+         "188.3 mm"
+        ],
+        [
+         "-5 mm",
+         "-40.2 mm",
+         "192.4 mm"
+        ],
+        [
+         "-2.4 mm",
+         "-36.7 mm",
+         "196 mm"
+        ],
+        [
+         "-0.8 mm",
+         "-38.3 mm",
+         "199.8 mm"
+        ],
+        [
+         "-0 mm",
+         "-43.7 mm",
+         "199.3 mm"
+        ],
+        [
+         0,
+         "-44 mm",
+         "203 mm"
+        ],
+        [
+         "-0.7 mm",
+         "-38.5 mm",
+         "202.6 mm"
+        ],
+        [
+         "-1.2 mm",
+         "-35 mm",
+         "205 mm"
+        ],
+        [
+         "-0.6 mm",
+         "-39.5 mm",
+         "207.8 mm"
+        ],
+        [
+         "-0.5 mm",
+         "-40.3 mm",
+         "211.8 mm"
+        ],
+        [
+         "-1.1 mm",
+         "-35.7 mm",
+         "208.9 mm"
+        ],
+        [
+         "-1.7 mm",
+         "-31.1 mm",
+         "205.8 mm"
+        ]
+       ],
+       "d": "2.2 mm",
+       "flow": "160 mm/s",
+       "finish": "glow",
+       "color": "#ffffff",
+       "ghost": true,
+       "grain": "4 mm"
+      },
+      {
+       "tube": [
+        [
+         "17.8 mm",
+         "-35.2 mm",
+         "178.5 mm"
+        ],
+        [
+         "17.8 mm",
+         "-35.7 mm",
+         "183.1 mm"
+        ],
+        [
+         "15.1 mm",
+         "-37 mm",
+         "186.3 mm"
+        ],
+        [
+         "14.2 mm",
+         "-36.5 mm",
+         "190 mm"
+        ],
+        [
+         "17.8 mm",
+         "-34.7 mm",
+         "191.8 mm"
+        ],
+        [
+         "19.4 mm",
+         "-36.5 mm",
+         "194.7 mm"
+        ],
+        [
+         "19.9 mm",
+         "-40.6 mm",
+         "194.3 mm"
+        ],
+        [
+         "20.4 mm",
+         "-43.2 mm",
+         "196.7 mm"
+        ],
+        [
+         "20 mm",
+         "-39.8 mm",
+         "199 mm"
+        ],
+        [
+         "19.4 mm",
+         "-35.4 mm",
+         "198.3 mm"
+        ],
+        [
+         "19.2 mm",
+         "-32.9 mm",
+         "201 mm"
+        ],
+        [
+         "19.7 mm",
+         "-36.8 mm",
+         "202.7 mm"
+        ],
+        [
+         "20.2 mm",
+         "-39.7 mm",
+         "204.9 mm"
+        ],
+        [
+         "19.9 mm",
+         "-36.8 mm",
+         "206.3 mm"
+        ],
+        [
+         "19.3 mm",
+         "-33 mm",
+         "203.9 mm"
+        ],
+        [
+         "18.6 mm",
+         "-28.6 mm",
+         "202.6 mm"
+        ]
+       ],
+       "d": "2.2 mm",
+       "flow": "160 mm/s",
+       "finish": "glow",
+       "color": "#ffffff",
+       "ghost": true,
+       "grain": "4 mm"
+      },
+      {
+       "tube": [
+        [
+         "27.3 mm",
+         "-34.3 mm",
+         "178.6 mm"
+        ],
+        [
+         "27.3 mm",
+         "-34.8 mm",
+         "183.3 mm"
+        ],
+        [
+         "30.5 mm",
+         "-35.5 mm",
+         "185.7 mm"
+        ],
+        [
+         "34.2 mm",
+         "-34.1 mm",
+         "183.2 mm"
+        ],
+        [
+         "37.8 mm",
+         "-33.6 mm",
+         "183.5 mm"
+        ],
+        [
+         "38.7 mm",
+         "-35.3 mm",
+         "186.3 mm"
+        ],
+        [
+         "39.5 mm",
+         "-39.4 mm",
+         "186.2 mm"
+        ],
+        [
+         "39.8 mm",
+         "-39.7 mm",
+         "189.1 mm"
+        ],
+        [
+         "39 mm",
+         "-35.5 mm",
+         "188.5 mm"
+        ],
+        [
+         "38.1 mm",
+         "-31.6 mm",
+         "186.5 mm"
+        ],
+        [
+         "37.9 mm",
+         "-29.3 mm",
+         "189.3 mm"
+        ],
+        [
+         "38.6 mm",
+         "-32.9 mm",
+         "189.7 mm"
+        ],
+        [
+         "39.5 mm",
+         "-37.2 mm",
+         "190.5 mm"
+        ],
+        [
+         "39 mm",
+         "-33.8 mm",
+         "191.8 mm"
+        ],
+        [
+         "38.1 mm",
+         "-30.1 mm",
+         "189 mm"
+        ],
+        [
+         "37.2 mm",
+         "-25.6 mm",
+         "188.3 mm"
+        ]
+       ],
+       "d": "2.2 mm",
+       "flow": "160 mm/s",
+       "finish": "glow",
+       "color": "#ffffff",
+       "ghost": true,
+       "grain": "4 mm"
+      }
+     ]
+    },
+    "etapa": {
+     "on": "monitor",
+     "at": [
+      "32 mm",
+      "52 mm",
+      "5.2 mm"
+     ],
+     "material": "glass",
+     "shapes": [
+      {
+       "box": [
+        "130 mm",
+        "10 mm",
+        "0.6 mm"
+       ],
+       "color": "#1b2027",
+       "text": " ",
+       "ink": "#ffffff"
+      }
+     ]
+    }
+   },
+   "electronics": {
+    "loop": {
+     "fase": "mod(time, 8 s) / 8 s",
+     "tms": "fase * 1 ms",
+     "env_polegar": "(fase > 0.45) * (fase < 0.62)",
+     "env_indicador": "(fase > 0.62) * (fase < 0.79)",
+     "env_medio": "(fase > 0.79) * (fase < 0.96)",
+     "env_anelar": "(fase > 0.45) * (fase < 0.62)",
+     "env_mindinho": "(fase > 0.62) * (fase < 0.79)",
+     "cheg_polegar": "fase > 0.62",
+     "cheg_indicador": "fase > 0.79",
+     "cheg_medio": "fase > 0.96",
+     "cheg_anelar": "fase > 0.62",
+     "cheg_mindinho": "fase > 0.79",
+     "ra_polegar": "if(rose(cheg_polegar), pa_polegar, ra_polegar)",
+     "ra_indicador": "if(rose(cheg_indicador), pa_indicador, ra_indicador)",
+     "ra_medio": "if(rose(cheg_medio), pa_medio, ra_medio)",
+     "ra_anelar": "if(rose(cheg_anelar), pa_anelar, ra_anelar)",
+     "ra_mindinho": "if(rose(cheg_mindinho), pa_mindinho, ra_mindinho)",
+     "rb_polegar": "if(rose(cheg_polegar), pb_polegar, rb_polegar)",
+     "rb_indicador": "if(rose(cheg_indicador), pb_indicador, rb_indicador)",
+     "rb_medio": "if(rose(cheg_medio), pb_medio, rb_medio)",
+     "rb_anelar": "if(rose(cheg_anelar), pb_anelar, rb_anelar)",
+     "rb_mindinho": "if(rose(cheg_mindinho), pb_mindinho, rb_mindinho)"
+    },
+    "outputs": [
+     {
+      "change": "sync",
+      "when": "fase < 0.06",
+      "opacity": 1
+     },
+     {
+      "change": "varre_polegar",
+      "when": "(fase > 0.03) * (fase < 0.5)",
+      "opacity": 1
+     },
+     {
+      "change": "varre_indicador",
+      "when": "(fase > 0.03) * (fase < 0.5)",
+      "opacity": 1
+     },
+     {
+      "change": "varre_medio",
+      "when": "(fase > 0.03) * (fase < 0.5)",
+      "opacity": 1
+     },
+     {
+      "change": "varre_anelar",
+      "when": "(fase > 0.03) * (fase < 0.5)",
+      "opacity": 1
+     },
+     {
+      "change": "varre_mindinho",
+      "when": "(fase > 0.03) * (fase < 0.5)",
+      "opacity": 1
+     },
+     {
+      "change": "quadro_polegar",
+      "when": "env_polegar",
+      "opacity": 1
+     },
+     {
+      "change": "quadro_indicador",
+      "when": "env_indicador",
+      "opacity": 1
+     },
+     {
+      "change": "quadro_medio",
+      "when": "env_medio",
+      "opacity": 1
+     },
+     {
+      "change": "quadro_anelar",
+      "when": "env_anelar",
+      "opacity": 1
+     },
+     {
+      "change": "quadro_mindinho",
+      "when": "env_mindinho",
+      "opacity": 1
+     },
+     {
+      "change": "qa_polegar",
+      "when": "ra_polegar > 0.05 N",
+      "color": "#ff7a6d",
+      "glow": "clamp(0.3 + ra_polegar / 4 N, 0, 1)"
+     },
+     {
+      "change": "sensor_a_polegar",
+      "when": "pa_polegar > 0.05 N",
+      "color": "#ff5a4d",
+      "glow": "clamp(0.3 + pa_polegar / 4 N, 0, 1)"
+     },
+     {
+      "change": "qb_polegar",
+      "when": "rb_polegar > 0.05 N",
+      "color": "#ff7a6d",
+      "glow": "clamp(0.3 + rb_polegar / 4 N, 0, 1)"
+     },
+     {
+      "change": "sensor_b_polegar",
+      "when": "pb_polegar > 0.05 N",
+      "color": "#ff5a4d",
+      "glow": "clamp(0.3 + pb_polegar / 4 N, 0, 1)"
+     },
+     {
+      "change": "qa_indicador",
+      "when": "ra_indicador > 0.05 N",
+      "color": "#ff7a6d",
+      "glow": "clamp(0.3 + ra_indicador / 4 N, 0, 1)"
+     },
+     {
+      "change": "sensor_a_indicador",
+      "when": "pa_indicador > 0.05 N",
+      "color": "#ff5a4d",
+      "glow": "clamp(0.3 + pa_indicador / 4 N, 0, 1)"
+     },
+     {
+      "change": "qb_indicador",
+      "when": "rb_indicador > 0.05 N",
+      "color": "#ff7a6d",
+      "glow": "clamp(0.3 + rb_indicador / 4 N, 0, 1)"
+     },
+     {
+      "change": "sensor_b_indicador",
+      "when": "pb_indicador > 0.05 N",
+      "color": "#ff5a4d",
+      "glow": "clamp(0.3 + pb_indicador / 4 N, 0, 1)"
+     },
+     {
+      "change": "qa_medio",
+      "when": "ra_medio > 0.05 N",
+      "color": "#ff7a6d",
+      "glow": "clamp(0.3 + ra_medio / 4 N, 0, 1)"
+     },
+     {
+      "change": "sensor_a_medio",
+      "when": "pa_medio > 0.05 N",
+      "color": "#ff5a4d",
+      "glow": "clamp(0.3 + pa_medio / 4 N, 0, 1)"
+     },
+     {
+      "change": "qb_medio",
+      "when": "rb_medio > 0.05 N",
+      "color": "#ff7a6d",
+      "glow": "clamp(0.3 + rb_medio / 4 N, 0, 1)"
+     },
+     {
+      "change": "sensor_b_medio",
+      "when": "pb_medio > 0.05 N",
+      "color": "#ff5a4d",
+      "glow": "clamp(0.3 + pb_medio / 4 N, 0, 1)"
+     },
+     {
+      "change": "qa_anelar",
+      "when": "ra_anelar > 0.05 N",
+      "color": "#ff7a6d",
+      "glow": "clamp(0.3 + ra_anelar / 4 N, 0, 1)"
+     },
+     {
+      "change": "sensor_a_anelar",
+      "when": "pa_anelar > 0.05 N",
+      "color": "#ff5a4d",
+      "glow": "clamp(0.3 + pa_anelar / 4 N, 0, 1)"
+     },
+     {
+      "change": "qb_anelar",
+      "when": "rb_anelar > 0.05 N",
+      "color": "#ff7a6d",
+      "glow": "clamp(0.3 + rb_anelar / 4 N, 0, 1)"
+     },
+     {
+      "change": "sensor_b_anelar",
+      "when": "pb_anelar > 0.05 N",
+      "color": "#ff5a4d",
+      "glow": "clamp(0.3 + pb_anelar / 4 N, 0, 1)"
+     },
+     {
+      "change": "qa_mindinho",
+      "when": "ra_mindinho > 0.05 N",
+      "color": "#ff7a6d",
+      "glow": "clamp(0.3 + ra_mindinho / 4 N, 0, 1)"
+     },
+     {
+      "change": "sensor_a_mindinho",
+      "when": "pa_mindinho > 0.05 N",
+      "color": "#ff5a4d",
+      "glow": "clamp(0.3 + pa_mindinho / 4 N, 0, 1)"
+     },
+     {
+      "change": "qb_mindinho",
+      "when": "rb_mindinho > 0.05 N",
+      "color": "#ff7a6d",
+      "glow": "clamp(0.3 + rb_mindinho / 4 N, 0, 1)"
+     },
+     {
+      "change": "sensor_b_mindinho",
+      "when": "pb_mindinho > 0.05 N",
+      "color": "#ff5a4d",
+      "glow": "clamp(0.3 + pb_mindinho / 4 N, 0, 1)"
+     },
+     {
+      "screen": "etapa",
+      "text": "Espera"
+     },
+     {
+      "screen": "etapa",
+      "when": "fase < 0.5",
+      "text": "Leitura dos 50 taxels"
+     },
+     {
+      "screen": "etapa",
+      "when": "fase < 0.06",
+      "text": "SYNC para os 5 nós"
+     },
+     {
+      "screen": "etapa",
+      "when": "env_polegar",
+      "text": "CAN: Polegar e Anelar"
+     },
+     {
+      "screen": "etapa",
+      "when": "env_indicador",
+      "text": "CAN: Indicador e Mindinho"
+     },
+     {
+      "screen": "etapa",
+      "when": "env_medio",
+      "text": "CAN: Médio"
+     },
+     {
+      "change": "led_d3",
+      "glow": 1,
+      "color": "#34ff6a"
+     },
+     {
+      "change": "led_d4",
+      "when": "fase < 0.06",
+      "glow": 1,
+      "color": "#3d8bff"
+     },
+     {
+      "change": "led_d5",
+      "when": "env_polegar+env_indicador+env_medio+env_anelar+env_mindinho",
+      "glow": 1,
+      "color": "#ffd21f"
+     }
+    ]
+   },
+   "camera": {
+    "from": [
+     "-14 deg",
+     "9 deg"
+    ],
+    "at": [
+     "68 mm",
+     0,
+     "178 mm"
+    ],
+    "span": "410 mm"
+   },
+   "readouts": [
+    {
+     "name": "Tempo no ciclo, calculado",
+     "signal": "tms",
+     "shownAs": "time (ms)"
+    }
+   ],
+   "steps": [
+    {
+     "t": "1 s",
+     "for": "9 s",
+     "push": [
+      "sensor_a_indicador",
+      "-28.7 mm",
+      "7.6 mm",
+      "146.4 mm"
+     ],
+     "force": [
+      0,
+      "-3 N",
+      0
+     ],
+     "ramp": "0.4 s",
+     "button": "Tocar no indicador"
+    }
+   ]
+  }
+ ]
+}

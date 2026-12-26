@@ -1,0 +1,10 @@
+partdown 3
+part "Componentes do nó: terminais e passivos" {
+  bought
+  designation ""
+  material "304 stainless"
+  color "#cfd0cc"
+  // Malha exata do arquivo da placa do dedo.
+  malha = import("no_metal.stl")
+  frame org = place(origin: [0, 0, 0], z: [0.000000, 0.000000, 1.000000], x: [1.000000, 0.000000, 0.000000])
+}

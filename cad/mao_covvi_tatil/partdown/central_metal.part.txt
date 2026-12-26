@@ -1,0 +1,10 @@
+partdown 3
+part "Central K8 já montada: terminais e blindagem" {
+  bought
+  designation ""
+  material "304 stainless"
+  color "#cfd0cc"
+  // Malha gerada dos arquivos da placa e da rota das fitas do projeto.
+  malha = import("central_metal.stl")
+  frame org = place(origin: [0, 0, 0], z: [0.000000, 0.000000, 1.000000], x: [1.000000, 0.000000, 0.000000])
+}

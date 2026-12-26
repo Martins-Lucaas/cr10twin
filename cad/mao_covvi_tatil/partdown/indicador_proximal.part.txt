@@ -1,0 +1,14 @@
+partdown 3
+part "Indicador, primeiro segmento" {
+  bought
+  designation ""
+  material "Silicone rubber over aluminium frame" (density: 1700 kg/m3)
+  color "#3b3b3a"
+  // Modelado a partir das fotos e da superfície da capa usada na tese.
+  malha = import("indicador_proximal.stl")
+  frame eixo = place(origin: [-23.1018 mm, -14.7580 mm, 91.3578 mm], z: [-0.993581, -0.100299, -0.052307], x: [0.052572, 0.000000, -0.998617])
+  frame eixo_indicador_distal = place(origin: [-24.1129 mm, -17.0367 mm, 121.2558 mm], z: [-0.993581, -0.100299, -0.052307], x: [0.052572, 0.000000, -0.998617])
+  frame org = place(origin: [0, 0, 0], z: [0.000000, 0.000000, 1.000000], x: [1.000000, 0.000000, 0.000000])
+  frame no = place(origin: [-21.4481 mm, -29.7751 mm, 105.9799 mm], z: [0.143064, -0.975346, 0.167846], x: [0.987504, 0.152270, 0.040427])
+  frame laco_a_indicador = place(origin: [-23.3943 mm, -27.9834 mm, 117.7432 mm], z: [-0.993348, -0.101317, -0.054725], x: [-0.032965, -0.205149, 0.978175])
+}

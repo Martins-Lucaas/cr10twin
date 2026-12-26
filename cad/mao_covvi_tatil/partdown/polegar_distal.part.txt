@@ -1,0 +1,11 @@
+partdown 3
+part "Polegar, ponta rígida" {
+  bought
+  designation ""
+  material "Glass-filled nylon" (density: 1350 kg/m3)
+  color "#3b3b3a"
+  // Modelado a partir das fotos e da superfície da capa usada na tese.
+  malha = import("polegar_distal.stl")
+  frame eixo = place(origin: [-86.0853 mm, 10.2035 mm, 67.2688 mm], z: [-0.148668, 0.980235, -0.130526], x: [0.000000, 0.131993, 0.991251])
+  frame org = place(origin: [0, 0, 0], z: [0.000000, 0.000000, 1.000000], x: [1.000000, 0.000000, 0.000000])
+}

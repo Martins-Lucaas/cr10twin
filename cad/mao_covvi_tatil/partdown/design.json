@@ -1,0 +1,23 @@
+{
+ "v": 1,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-26T14:56:40Z"
+ },
+ "title": "Mão protética com central e dedos táteis",
+ "units": "engineering",
+ "up": "z",
+ "couldInjure": true,
+ "risks": ["injury"],
+ "suggest": [
+  {
+   "title": "Try it",
+   "about": "Mão, sensores e central trabalhando"
+  },
+  {
+   "title": "Build it",
+   "about": "Montar central, dedos e fitas na mão"
+  }
+ ],
+ "safetyCheck": {"risks":["injury"],"outcome":"done","at":"2026-12-26T16:08:31.886Z"}
+}

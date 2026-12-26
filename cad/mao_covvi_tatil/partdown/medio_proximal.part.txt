@@ -1,0 +1,14 @@
+partdown 3
+part "Médio, primeiro segmento" {
+  bought
+  designation ""
+  material "Silicone rubber over aluminium frame" (density: 1700 kg/m3)
+  color "#3b3b3a"
+  // Modelado a partir das fotos e da superfície da capa usada na tese.
+  malha = import("medio_proximal.stl")
+  frame eixo = place(origin: [-3.3558 mm, -15.5403 mm, 94.3765 mm], z: [-0.991069, -0.133353, 0.000000], x: [-0.000000, 0.000000, -1.000000])
+  frame eixo_medio_distal = place(origin: [-3.1502 mm, -16.7384 mm, 128.3548 mm], z: [-0.991069, -0.133353, -0.000000], x: [0.000000, 0.000000, -1.000000])
+  frame org = place(origin: [0, 0, 0], z: [0.000000, 0.000000, 1.000000], x: [1.000000, 0.000000, 0.000000])
+  frame no = place(origin: [-0.6881 mm, -29.6308 mm, 112.6671 mm], z: [0.184456, -0.976990, 0.107044], x: [0.982747, 0.184794, -0.008245])
+  frame laco_a_medio = place(origin: [-2.1026 mm, -28.5287 mm, 124.6018 mm], z: [-0.990907, -0.134512, -0.003105], x: [-0.020368, 0.127149, 0.991674])
+}

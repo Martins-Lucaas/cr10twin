@@ -1,0 +1,11 @@
+partdown 3
+part "Capa: gomo 4 do polegar" {
+  bought
+  designation ""
+  material "Silicone rubber" (density: 1150 kg/m3)
+  color "#1e1f21"
+  // Modelado a partir das fotos e da superfície da capa usada na tese.
+  malha = import("anel_polegar_3.stl")
+  frame eixo = place(origin: [-86.0853 mm, 10.2035 mm, 67.2688 mm], z: [-0.148668, 0.980235, -0.130526], x: [0.000000, 0.131993, 0.991251])
+  frame org = place(origin: [0, 0, 0], z: [0.000000, 0.000000, 1.000000], x: [1.000000, 0.000000, 0.000000])
+}

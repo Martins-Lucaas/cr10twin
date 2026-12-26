@@ -1,0 +1,10 @@
+partdown 3
+part "Central K8 já montada: pinos dourados" {
+  bought
+  designation ""
+  material "360 brass"
+  color "#d8b850"
+  // Malha gerada dos arquivos da placa e da rota das fitas do projeto.
+  malha = import("central_ouro.stl")
+  frame org = place(origin: [0, 0, 0], z: [0.000000, 0.000000, 1.000000], x: [1.000000, 0.000000, 0.000000])
+}

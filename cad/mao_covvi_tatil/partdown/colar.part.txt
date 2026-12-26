@@ -1,0 +1,10 @@
+partdown 3
+part "Anel do punho" {
+  bought
+  designation ""
+  material "6061-T6"
+  color "#1b1c1e"
+  // Modelado a partir das fotos e da superfície da capa usada na tese.
+  malha = import("colar.stl")
+  frame org = place(origin: [0, 0, 0], z: [0.000000, 0.000000, 1.000000], x: [1.000000, 0.000000, 0.000000])
+}

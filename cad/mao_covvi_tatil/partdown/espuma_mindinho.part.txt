@@ -1,0 +1,10 @@
+partdown 3
+part "Espuma adesiva sob o nó do mindinho" {
+  bought
+  designation "Silicone antichama UL 94 V-0"
+  material "Flame-retardant silicone foam" (density: 240 kg/m3)
+  color "#1a1b1d"
+  // Silicone antichama, porque o EVA amolece e queima perto da placa quente. Sugestão de montagem: não está nos arquivos do projeto.
+  malha = import("espuma_mindinho.stl")
+  frame org = place(origin: [0, 0, 0], z: [0.000000, 0.000000, 1.000000], x: [1.000000, 0.000000, 0.000000])
+}

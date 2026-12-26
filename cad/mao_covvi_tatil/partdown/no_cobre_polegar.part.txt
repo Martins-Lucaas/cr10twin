@@ -1,0 +1,10 @@
+partdown 3
+part "PCB flexível, cobre do nó sob a coverlay" {
+  bought
+  designation ""
+  material "Copper" (density: 8960 kg/m3)
+  color "#d99a34"
+  // Malha exata do arquivo da placa do dedo.
+  malha = import("no_cobre_polegar.stl")
+  frame org = place(origin: [0, 0, 0], z: [0.000000, 0.000000, 1.000000], x: [1.000000, 0.000000, 0.000000])
+}

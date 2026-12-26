@@ -1,0 +1,10 @@
+partdown 3
+part "Reforços de poliimida nas pontas das fitas" {
+  bought
+  designation ""
+  material "Polyimide" (density: 1420 kg/m3)
+  color "#8a5210"
+  // Malha gerada dos arquivos da placa e da rota das fitas do projeto.
+  malha = import("reforcos.stl")
+  frame org = place(origin: [0, 0, 0], z: [0.000000, 0.000000, 1.000000], x: [1.000000, 0.000000, 0.000000])
+}
