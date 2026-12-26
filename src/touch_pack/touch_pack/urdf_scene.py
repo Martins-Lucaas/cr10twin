@@ -420,14 +420,7 @@ def parse_urdf(xml_text: str, *,
     missing: list = []
     for le in root_el.findall('link'):
         lname = le.get('name', '')
-        visuals = le.findall('visual')
-        # A mão COVVI recebe do `hand_pack.urdf_helpers` uma segunda visual
-        # (`covvi_glove`): a MESMA malha 4% maior, em preto, imitando a luva
-        # de silicone que cobre o mecanismo.
-        glove = [v for v in visuals if (v.get('name') or '') == 'covvi_glove']
-        if glove:
-            visuals = glove
-        for vis in visuals:
+        for vis in le.findall('visual'):
             geom = vis.find('geometry')
             if geom is None:
                 continue

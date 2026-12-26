@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from typing import Dict
 
+from hand_pack.hand_shell import dress_hand
 from touch_pack.constants import (
     HAND_DRIVER_LOWER_RAD, HAND_DRIVER_UPPER_RAD)
 
@@ -205,81 +206,14 @@ def enable_inter_finger_self_collision(urdf_body: str) -> str:
     return urdf_body + block
 
 
-# Pele VISUAL: a mão real é coberta por luva de silicone, mas o URDF do
-# Onshape mostra aço/alumínio cru.
-
-_SKIN_VISUAL_SCALE = 1.04        # 4% maior por eixo
-_SKIN_VISUAL_COLOR = '0.12 0.12 0.13 1.0'   # Carbon Black opaco
-_SKIN_VISUAL_NAME = 'covvi_glove'
-
-
-def inject_visual_skin_layer(urdf_body: str,
-                             scale_factor: float = _SKIN_VISUAL_SCALE,
-                             color_rgba: str = _SKIN_VISUAL_COLOR) -> str:
-    """Adiciona um <visual name="skin"> escalado sobre cada falange + palma."""
-    target_links = {f'{f}_{s}' for f in
-                    ('thumb', 'index', 'middle', 'ring', 'little')
-                    for s in ('proximal', 'distal')}
-    target_links.add('lisa')
-
-    # Importante: excluir self-closing (<link name="x" />), senão a captura
-    # casa o auto-fechado e devora conteúdo até o próximo </link>.
-    link_re = re.compile(
-        r'(<link\s+name="([^"]+)"[^/>]*>)(?!\s*</link>)(.*?)(</link>)',
-        re.DOTALL)
-    visual_mesh_re = re.compile(
-        r'<visual>\s*'
-        r'(<origin\b[^/]*/>)\s*'
-        r'<geometry>\s*'
-        r'<mesh\s+filename="([^"]+)"\s+scale="([\d.eE+\- ]+)"\s*/>\s*'
-        r'</geometry>\s*'
-        r'<material\b[^>]*>.*?</material>\s*'
-        r'</visual>',
-        re.DOTALL)
-
-    def _patch_link(m: re.Match) -> str:
-        open_tag, link_name, body, close_tag = m.groups()
-        if link_name not in target_links:
-            return m.group(0)
-        if f'<visual name="{_SKIN_VISUAL_NAME}"' in body:
-            return m.group(0)  # idempotência
-
-        vm = visual_mesh_re.search(body)
-        if vm is None:
-            return m.group(0)
-
-        origin = vm.group(1)
-        mesh_file = vm.group(2)
-        scale_vals = [float(s) for s in vm.group(3).split()]
-        new_scale = ' '.join(f'{s * scale_factor:.8f}' for s in scale_vals)
-        skin_visual = (
-            f'\n        <visual name="{_SKIN_VISUAL_NAME}">\n'
-            f'            {origin}\n'
-            f'            <geometry>\n'
-            f'                <mesh filename="{mesh_file}" scale="{new_scale}" />\n'
-            f'            </geometry>\n'
-            f'            <material name="{_SKIN_VISUAL_NAME}_mat">\n'
-            f'                <color rgba="{color_rgba}" />\n'
-            f'            </material>\n'
-            f'        </visual>'
-        )
-        # Insere ao final do body do link, antes de </link>
-        return open_tag + body + skin_visual + '\n    ' + close_tag
-
-    return link_re.sub(_patch_link, urdf_body)
-
-
 def apply_all(urdf_body: str, *,
-              skin_inflate_m: float = 0.002,
-              visual_skin_scale: float = _SKIN_VISUAL_SCALE,
-              visual_skin_color: str = _SKIN_VISUAL_COLOR) -> str:
+              skin_inflate_m: float = 0.002) -> str:
     """Aplica a pipeline padrão de pós-processamento na ordem correta."""
+    # Primeiro: as dobras da capa precisam do amortecimento das outras juntas.
+    urdf_body = dress_hand(urdf_body)
     urdf_body = fix_virtual_link_inertia(urdf_body)
     urdf_body = clamp_hand_joint_limits(urdf_body)
     urdf_body = stabilize_hand_joints(urdf_body)
     urdf_body = inject_skin_layer(urdf_body, inflate_m=skin_inflate_m)
-    urdf_body = inject_visual_skin_layer(urdf_body,
-                                          scale_factor=visual_skin_scale,
-                                          color_rgba=visual_skin_color)
     urdf_body = enable_inter_finger_self_collision(urdf_body)
     return urdf_body

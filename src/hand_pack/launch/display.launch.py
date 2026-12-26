@@ -5,6 +5,8 @@ from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
+from hand_pack.hand_shell import dress_hand
+
 def generate_launch_description():
     # 1. Defina o nome do seu pacote (assumindo que ainda seja hand_pack)
     package_name = 'hand_pack'
@@ -15,7 +17,7 @@ def generate_launch_description():
 
     # 3. Lê o conteúdo do arquivo URDF diretamente (não precisa do xacro para .urdf puro)
     with open(urdf_file, 'r') as infp:
-        robot_description_raw = infp.read()
+        robot_description_raw = dress_hand(infp.read())
 
     # 4. Declara os Nodes necessários
     return LaunchDescription([

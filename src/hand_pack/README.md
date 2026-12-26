@@ -34,6 +34,7 @@ hand_pack/
 │   └── spawn_hand.launch.xml           hand_gazebo.launch.py + the hand_gui sliders
 ├── hand_pack/
 │   ├── urdf_helpers.py                 URDF post-processing functions (limits, skin, collision)
+│   ├── hand_shell.py                   Dressed body of the hand (cover, folds, guards)
 │   └── ...
 └── worlds/                             base_hand.world, factory.world
 ```
@@ -116,9 +117,9 @@ HAND_DRIVER_LOWER = {   # firmware open_limit — slider at 0% (rest pose)
 
 The limits are propagated to the mimic joints as `[mult · driver_lower, mult · driver_upper]`.
 
-### `inject_visual_skin_layer(urdf_body)`
+### `dress_hand(urdf)` (`hand_shell.py`)
 
-Adds an inflated visual layer (~3 mm per face) over the phalanges and palm, creating a continuous, smooth surface in Gazebo. Used to simulate the skin of the prosthetic hand.
+Replaces the bare mechanism's visuals with the dressed prosthesis — rubber cover, nylon guards, display and wrist, plus 46 cover folds that open as the fingers bend. Used by every launch that shows the hand. The meshes (`meshes/mao_covvi/`) come from `cad/mao_covvi_tatil`, without its tactile electronics. Visual only: joints, collision and mass are unchanged. In Gazebo the folds follow the phalanges through the `mimic` parameter of `gazebo_ros2_control`, so no controller lists them. `moving_folds=False` fixes each fold to its nearest link instead, adding no joints — `grasp_ml_pack` uses it because its hand is effort-controlled and grasps by contact.
 
 ### `INTER_FINGER_COLLISION_LINKS`
 

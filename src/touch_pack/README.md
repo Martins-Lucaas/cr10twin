@@ -258,6 +258,8 @@ Interactive 3D posing: **drag the TCP with the mouse** and the arm follows, with
 
 So the CR10 arrives with its six link meshes and blue accent rings; `touch_tool` adds the palpation stack (FA7155 fixed flange → FA7155 cell → hot-swap coupler → tip F); `hand` adds the prosthesis coupler and the full COVVI hand, whose fingers **articulate live** from `/joint_states` — the URDF's `<mimic>` joints drive the 25 secondary links off the 6 primary ones, exactly as in the sim.
 
+The hand is drawn **dressed**, as the real prosthesis: rubber cover, nylon guards, display and wrist, with 46 cover folds that open as the fingers bend. The meshes (`hand_pack/meshes/mao_covvi/`) come from `cad/mao_covvi_tatil`, without its tactile electronics; `hand_pack/hand_shell.py` hangs them on the joints the hand URDF already has, so control, collision and `tcp_link` are unchanged. The folds follow the phalanges inside `gazebo_ros2_control` (`mimic` parameter) — they are not in `hand_position_controller` nor in `MIMIC_LIST`.
+
 <p align="center">
   <img src="../../images/gui/touch_pack_gui_manip3d_hand.png" width="80%" alt="3D Manipulation tab in hand mode — CR10 with the COVVI hand rendered from its own meshes"/>
 </p>

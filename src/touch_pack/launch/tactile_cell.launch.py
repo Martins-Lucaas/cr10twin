@@ -68,9 +68,9 @@ import tempfile
 import xacro
 
 from ament_index_python.packages import get_package_share_directory
+from hand_pack.hand_shell import dress_hand
 from hand_pack.urdf_helpers import (
     clamp_hand_joint_limits,
-    inject_visual_skin_layer,
     HAND_DRIVER_LOWER,
     INTER_FINGER_COLLISION_LINKS,
 )
@@ -251,6 +251,7 @@ def _build_hand_suffix(cr10_urdf: str, hand_pack_share: str, arm_gz: str,
     hand_body = hand_body.replace(
         '<ros2_control name="GazeboSystem"',
         '<ros2_control name="HandGazeboSystem"')
+    hand_body = dress_hand(hand_body)
     hand_body = _fix_virtual_link_inertia(hand_body)
     hand_body = clamp_hand_joint_limits(hand_body)
     hand_body = _stabilize_hand_joints(hand_body)
@@ -269,7 +270,6 @@ def _build_hand_suffix(cr10_urdf: str, hand_pack_share: str, arm_gz: str,
     hand_body = re.sub(
         r'<gazebo\s+reference="[^"]+">(?:(?!</gazebo>).)*?<mu1>(?:(?!</gazebo>).)*?</gazebo>\s*',
         '', hand_body, flags=re.DOTALL)
-    hand_body = inject_visual_skin_layer(hand_body)
 
     hand_link_names = re.findall(r'<link\s+name="([^"]+)"', hand_body)
     fc = set(INTER_FINGER_COLLISION_LINKS)

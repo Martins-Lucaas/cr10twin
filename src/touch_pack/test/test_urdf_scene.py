@@ -243,25 +243,6 @@ def test_urdf_without_visuals_raises():
         us.parse_urdf('<robot name="x"><link name="a"/></robot>')
 
 
-def test_glove_layer_replaces_the_inner_visual(tmp_path):
-    """Duas visuais quase coincidentes no mesmo link (mecanismo + luva de
-    silicone da COVVI) manchariam a peça sem z-buffer — só a luva vale."""
-    mesh = tmp_path / 'm.stl'
-    _write_binary_stl(mesh, _CUBE * 1000.0)
-    xml = f'''<robot name="h">
-      <link name="base_link">
-        <visual><geometry><box size="0.1 0.1 0.1"/></geometry>
-          <material name="a"><color rgba="1 0 0 1"/></material></visual>
-        <visual name="covvi_glove">
-          <geometry><mesh filename="file://{mesh}" scale="0.001 0.001 0.001"/></geometry>
-          <material name="b"><color rgba="0.12 0.12 0.13 1"/></material></visual>
-      </link>
-    </robot>'''
-    sc = us.parse_urdf(xml)
-    assert len(sc.parts) == 1
-    assert sc.parts[0].color == (30, 30, 33)
-
-
 # ── Resolução de caminhos ──────────────────────────────────────────────
 
 def test_resolve_uri_file_scheme(tmp_path):

@@ -5,6 +5,8 @@ from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch_ros.actions import Node
 
+from hand_pack.hand_shell import dress_hand
+
 
 def _build_combined_urdf():
     # --- CR10 arm (process xacro) ---
@@ -34,6 +36,7 @@ def _build_combined_urdf():
 
     # Rename base_link → hand_base_link everywhere in the hand content
     hand_body = hand_body.replace('"base_link"', '"hand_base_link"')
+    hand_body = dress_hand(hand_body)
 
     # Fixed coupling joint: CR10 Link6 → COVVI hand_base_link Link6 Z axis =
     # flange axis (pointing outward). 55,46 mm: o acoplador PecasProtese.

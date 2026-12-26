@@ -26,7 +26,8 @@ import xacro
 
 from ament_index_python.packages import get_package_share_directory
 from grasp_ml_pack.hand_colliders import GRIP_LINKS, apply_hand_colliders
-from hand_pack.urdf_helpers import clamp_hand_joint_limits, inject_visual_skin_layer
+from hand_pack.hand_shell import dress_hand
+from hand_pack.urdf_helpers import clamp_hand_joint_limits
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, RegisterEventHandler
 from launch.conditions import UnlessCondition
@@ -142,8 +143,9 @@ def _build_robot_urdf():
     hand_body = clamp_hand_joint_limits(hand_body)
     hand_body = _stabilize_hand_joints(hand_body)
     hand_body = apply_hand_colliders(hand_body)
-    # Camada visual "luva COVVI" (cobre o esqueleto branco com Carbon Black).
-    hand_body = inject_visual_skin_layer(hand_body)
+    # Corpo vestido da prótese (só visual, sem juntas novas: a física da
+    # pega é a mesma).
+    hand_body = dress_hand(hand_body, moving_folds=False)
 
     # Tag <gazebo reference> por link da mão.
     hand_link_names = re.findall(r'<link\s+name="([^"]+)"', hand_body)
